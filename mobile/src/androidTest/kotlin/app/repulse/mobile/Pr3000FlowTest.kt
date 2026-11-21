@@ -69,15 +69,18 @@ class Pr3000FlowTest {
         rule.waitUntil(10_000) { rule.onAllNodesWithText("Bowflex PR3000").fetchSemanticsNodes().isNotEmpty() }
         rule.onNode(hasText("Choose an exercise on the machine") or hasText("Open PR3000 controls")).performScrollTo().performClick()
         rule.onNodeWithText("Exercise list").performClick()
-        for (name in listOf("Chest press", "Seated row", "Lat pulldown", "Leg extension", "Wall push-ups")) {
+        for (name in listOf("Chest press", "Seated row", "Lat pulldown", "Leg extension", "Wall push-ups", "Push-ups")) {
             waitForText(name)
         }
         rule.onAllNodesWithText("Wall push-ups").onFirst().performScrollTo().performClick()
         waitForText("Bodyweight")
         rule.onNodeWithText("Power Rods").assertDoesNotExist()
+        rule.onNodeWithText("Push-ups").performScrollTo().performClick()
+        rule.onNodeWithText("Power Rods").assertDoesNotExist()
 
         rule.onNodeWithText("Search exercises").performScrollTo().performTextInput("floor row")
         rule.onNodeWithText("Seated row (on the floor)").performScrollTo().performClick()
+        rule.onNodeWithText("Position: seated on the floor").assertExists()
         rule.onNodeWithText("Power Rods").assertExists()
     }
 }

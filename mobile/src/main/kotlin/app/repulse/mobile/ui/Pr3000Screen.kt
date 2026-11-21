@@ -94,9 +94,9 @@ fun Pr3000Screen(nav: Navigator) {
     val byId = remember(exercises) { exercises.associateBy { it.id } }
     val machine = exercises.filter { it.station != null }
     val offMachine = buildList {
-        byId[Seed.Ids.WALL_PUSH_UP]?.let { add(it) }
-        active?.exercises?.mapNotNull { byId[it.exerciseId] }?.filter { it.station == null && it.id != Seed.Ids.WALL_PUSH_UP }?.let { addAll(it) }
-    }
+        addAll(listOfNotNull(byId[Seed.Ids.WALL_PUSH_UP], byId[Seed.Ids.PUSH_UP]))
+        addAll(active?.exercises.orEmpty().mapNotNull { byId[it.exerciseId] }.filter { it.station == null })
+    }.distinctBy { it.id }
     val exercise = exerciseKey?.let { byId[ExerciseId(it)] }
     val station = stationKey?.let { runCatching { Pr3000Station.valueOf(it) }.getOrNull() }
     val selection = RodSelection(rodKeys.map { RodId(it) }.toSet())
@@ -201,6 +201,7 @@ fun Pr3000Screen(nav: Navigator) {
         if (!listMode) {
             Pr3000Schematic(
                 selected = station,
+                floorSeated = exercise?.id == Seed.Ids.FLOOR_SEATED_ROW,
                 onSelect = ::selectStation,
                 onRods = if (exercise?.kind == ExerciseKind.ROD_MACHINE) {
                     { scope.launch { rodRequester.bringIntoView() } }
@@ -254,6 +255,9 @@ fun Pr3000Screen(nav: Navigator) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(exercise.name, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
                     Text(kindLabel(exercise))
+                    if (exercise.id == Seed.Ids.FLOOR_SEATED_ROW) {
+                        Text("Position: seated on the floor", style = MaterialTheme.typography.labelLarge)
+                    }
                     exercise.stationNote?.let { Hint(it) }
                     if (exercise.station != null && !exercise.stationVerified) Hint("Station not confirmed in the manual text.")
                 }

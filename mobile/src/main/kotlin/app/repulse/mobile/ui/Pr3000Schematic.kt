@@ -31,15 +31,14 @@ import androidx.compose.ui.unit.dp
 import app.repulse.core.model.Pr3000Station
 
 private val stationAreas = mapOf(
-    Pr3000Station.UPPER_PULLEYS to Rect(0.24f, 0.06f, 0.83f, 0.29f),
-    Pr3000Station.CHEST to Rect(0.31f, 0.30f, 0.75f, 0.48f),
-    Pr3000Station.SEAT to Rect(0.36f, 0.48f, 0.65f, 0.72f),
-    Pr3000Station.LEG_ATTACHMENT to Rect(0.65f, 0.53f, 0.89f, 0.87f),
-    Pr3000Station.LOW_PULLEYS to Rect(0.31f, 0.74f, 0.65f, 0.94f),
-    // The back of the tower is reserved for the rod-bank shortcut.
+    Pr3000Station.UPPER_PULLEYS to Rect(.28f, .025f, .73f, .26f),
+    Pr3000Station.CHEST to Rect(.27f, .39f, .73f, .49f),
+    Pr3000Station.SEAT to Rect(.43f, .49f, .65f, .73f),
+    Pr3000Station.LEG_ATTACHMENT to Rect(.65f, .60f, .89f, .85f),
+    Pr3000Station.LOW_PULLEYS to Rect(.23f, .78f, .64f, .92f),
 )
 
-private val rodArea = Rect(0.12f, 0.23f, 0.30f, 0.83f)
+private val rodArea = Rect(.18f, .29f, .39f, .78f)
 
 fun stationNumber(s: Pr3000Station): Int = s.ordinal + 1
 
@@ -50,6 +49,7 @@ fun Pr3000Schematic(
     onSelect: (Pr3000Station) -> Unit,
     onRods: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    floorSeated: Boolean = false,
 ) {
     val scheme = MaterialTheme.colorScheme
     val currentOnSelect by rememberUpdatedState(onSelect)
@@ -66,12 +66,12 @@ fun Pr3000Schematic(
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Canvas(
-            Modifier.fillMaxWidth().aspectRatio(1.35f).pointerInput(Unit) {
+            Modifier.fillMaxWidth().aspectRatio(1.12f).pointerInput(Unit) {
                 detectTapGestures { point ->
                     val normalized = Offset(point.x / size.width, point.y / size.height)
                     val station = stationAreas.entries.firstOrNull { it.value.contains(normalized) }?.key
-                    if (station != null) currentOnSelect(station)
-                    else if (rodArea.contains(normalized)) currentOnRods?.invoke()
+                    if (currentOnRods != null && rodArea.contains(normalized)) currentOnRods?.invoke()
+                    else if (station != null) currentOnSelect(station)
                 }
             },
         ) {
@@ -105,48 +105,63 @@ fun Pr3000Schematic(
 
             val low = stationColors[Pr3000Station.LOW_PULLEYS.ordinal]
 
-            // Platform and the far edge of the frame establish the three-quarter view.
-            pad(p(.11f, .86f), p(.59f, .95f), p(.91f, .79f), p(.46f, .73f), trim.copy(alpha = .38f))
-            beam(p(.13f, .82f), p(.69f, .91f), rail, 9f)
-            beam(p(.69f, .91f), p(.87f, .80f), rail, 9f)
-            beam(p(.31f, .83f), p(.33f, .13f), rail, 12f)
-            beam(p(.38f, .79f), p(.39f, .10f), trim, 6f)
-            beam(p(.33f, .73f), p(.53f, .88f), trim, 6f)
+            // Red tower, black hardware, and forward roller arm follow the reference photo.
+            val tower = Color(0xFFC7353A)
+            val dark = if (scheme.surface.red < .5f) Color(0xFFA8ADB5) else Color(0xFF373C43)
+            val floor = scheme.outlineVariant
+            drawLine(floor, p(.10f, .94f), p(.93f, .94f), 1.dp.toPx())
+            pad(p(.22f, .82f), p(.62f, .90f), p(.85f, .82f), p(.43f, .76f), trim.copy(alpha = .42f))
+            pad(p(.59f, .87f), p(.79f, .92f), p(.89f, .87f), p(.70f, .83f), dark)
+            beam(p(.22f, .82f), p(.62f, .89f), dark, 8f)
+            beam(p(.40f, .79f), p(.83f, .85f), dark, 8f)
+            beam(p(.38f, .80f), p(.43f, .54f), tower, 13f)
+            beam(p(.43f, .54f), p(.41f, .17f), tower, 14f)
+            beam(p(.41f, .17f), p(.53f, .065f), tower, 13f)
 
             val rods = if (onRods == null) trim else scheme.tertiary
-            repeat(5) { index ->
-                val x = .15f + index * .022f
-                val top = .25f + index * .04f
+            repeat(9) { index ->
+                val cap = p(.23f + index * .021f, .34f - (4 - kotlin.math.abs(4 - index)) * .009f)
+                val foot = p(.32f + index * .008f, .77f)
+                val bend = p(.28f + index * .012f, .57f)
                 val rod = Path().apply {
-                    moveTo(p(x, .77f).x, p(x, .77f).y)
-                    quadraticBezierTo(p(x - .02f, .50f).x, p(x - .02f, .50f).y, p(x + .006f, top).x, p(x + .006f, top).y)
+                    moveTo(foot.x, foot.y)
+                    quadraticBezierTo(bend.x, bend.y, cap.x, cap.y)
                 }
-                drawPath(rod, rods, style = androidx.compose.ui.graphics.drawscope.Stroke(3.dp.toPx()))
+                drawPath(rod, rods, style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
+                drawCircle(rods, 2.5.dp.toPx(), cap)
             }
-            pad(p(.13f, .74f), p(.27f, .76f), p(.28f, .83f), p(.15f, .81f), rods)
+            pad(p(.29f, .74f), p(.40f, .76f), p(.40f, .81f), p(.30f, .80f), tower)
 
-            beam(p(.33f, .13f), p(.58f, .08f), upper, 8f)
-            beam(p(.58f, .08f), p(.80f, .16f), upper, 8f)
-            listOf(p(.57f, .11f), p(.79f, .19f)).forEach { pulley ->
-                drawCircle(upper, 8.dp.toPx(), pulley)
-                drawCircle(scheme.surfaceContainer, 3.dp.toPx(), pulley)
-                drawLine(upper, pulley + p(0f, .03f), pulley + p(0f, .11f), 2.dp.toPx())
+            beam(p(.37f, .058f), p(.66f, .070f), upper, 8f)
+            beam(p(.66f, .070f), p(.71f, .094f), upper, 8f)
+            beam(p(.32f, .125f), p(.48f, .129f), dark, 5f)
+            for ((wheel, grip) in listOf(p(.39f, .11f) to p(.37f, .22f), p(.67f, .13f) to p(.72f, .23f))) {
+                drawCircle(upper, 7.dp.toPx(), wheel)
+                drawCircle(scheme.surfaceContainer, 2.dp.toPx(), wheel)
+                drawLine(trim, wheel, grip, 1.dp.toPx())
+                beam(grip + p(-.018f, 0f), grip + p(.018f, 0f), upper, 3f)
             }
 
-            beam(p(.39f, .40f), p(.71f, .44f), chest, 7f)
-            beam(p(.68f, .43f), p(.72f, .50f), chest, 5f)
-            beam(p(.51f, .68f), p(.51f, .84f), rail, 8f)
-            pad(p(.39f, .36f), p(.49f, .39f), p(.49f, .62f), p(.40f, .59f), seat)
-            pad(p(.40f, .62f), p(.57f, .59f), p(.67f, .66f), p(.50f, .70f), seat)
+            beam(p(.27f, .43f), p(.69f, .40f), chest, 7f)
+            drawCircle(chest, 6.dp.toPx(), p(.65f, .45f))
+            drawLine(trim, p(.65f, .45f), p(.68f, .57f), 1.dp.toPx())
+            beam(p(.36f, .43f), p(.31f, .81f), dark, 7f)
+            beam(p(.45f, .57f), p(.63f, .85f), dark, 10f)
+            pad(p(.44f, .38f), p(.52f, .38f), p(.62f, .59f), p(.50f, .61f), seat)
+            pad(p(.53f, .64f), p(.68f, .62f), p(.72f, .66f), p(.57f, .69f), seat)
 
-            listOf(p(.36f, .80f), p(.57f, .84f)).forEach { pulley ->
+            listOf(p(.29f, .80f), p(.49f, .79f)).forEach { pulley ->
                 drawCircle(low, 7.dp.toPx(), pulley)
-                drawCircle(scheme.surfaceContainer, 3.dp.toPx(), pulley)
+                drawCircle(scheme.surfaceContainer, 2.dp.toPx(), pulley)
             }
+            beam(p(.66f, .67f), p(.78f, .62f), leg, 6f)
+            beam(p(.78f, .62f), p(.79f, .80f), leg, 6f)
+            beam(p(.69f, .65f), p(.82f, .61f), leg, 10f)
+            beam(p(.73f, .81f), p(.85f, .78f), leg, 10f)
 
-            beam(p(.65f, .65f), p(.74f, .81f), leg, 7f)
-            beam(p(.66f, .71f), p(.75f, .68f), leg, 10f)
-            beam(p(.72f, .82f), p(.81f, .79f), leg, 10f)
+            if (floorSeated) {
+                drawLine(scheme.primary, p(.10f, .94f), p(.27f, .94f), 4.dp.toPx(), StrokeCap.Round)
+            }
         }
         FlowRow(
             Modifier.selectableGroup(),

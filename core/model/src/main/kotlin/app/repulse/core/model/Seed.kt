@@ -13,6 +13,7 @@ object Seed {
         val SEATED_ROW = ExerciseId("ex.pr3000.seated_row")
         val LAT_PULLDOWN = ExerciseId("ex.pr3000.lat_pulldown")
         val LEG_EXTENSION = ExerciseId("ex.pr3000.leg_extension")
+        val PUSH_UP = ExerciseId("ex.bw.push_up")
         val WALL_PUSH_UP = ExerciseId("ex.bw.wall_push_up")
         val PR3000_ROUTINE = RoutineId("routine.pr3000.full_body")
         val PRESET_50_30 = PresetId("preset.pr3000.50_30")
@@ -97,7 +98,7 @@ object Seed {
 
     val generalExercises = listOf(
         Exercise(Ids.WALL_PUSH_UP, "Wall push-ups", ExerciseKind.BODYWEIGHT, builtIn = true),
-        ex("ex.bw.push_up", "Push-ups", ExerciseKind.BODYWEIGHT),
+        Exercise(Ids.PUSH_UP, "Push-ups", ExerciseKind.BODYWEIGHT, builtIn = true),
         ex("ex.bw.pull_up", "Pull-ups", ExerciseKind.BODYWEIGHT),
         ex("ex.bw.squat", "Bodyweight squats", ExerciseKind.BODYWEIGHT),
         ex("ex.bw.lunge", "Lunges", ExerciseKind.BODYWEIGHT),
