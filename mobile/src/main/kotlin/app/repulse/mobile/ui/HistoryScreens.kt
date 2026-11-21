@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -59,7 +60,7 @@ fun SessionDetailScreen(nav: Navigator, id: SessionId) {
     val c = LocalContainer.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
-    fun say(msg: String) { scope.launch { snackbar.showSnackbar(msg) } }
+    fun say(msg: String) { scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(msg, withDismissAction = true, duration = SnackbarDuration.Short) } }
     val session by remember(id) { c.sessions.observeSession(id) }.collectAsStateWithLifecycle(initialValue = null)
     val exercises by c.exercises.collectAsStateWithLifecycle()
     val active by c.active.collectAsStateWithLifecycle()

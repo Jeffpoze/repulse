@@ -6,7 +6,9 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Rule
@@ -39,12 +41,12 @@ class Pr3000FlowTest {
         rule.onNodeWithText("Left side: 80 lb nominal").assertExists()
         rule.onNodeWithText("Right side: 80 lb nominal").assertExists()
         repeat(10) { tap("Increase Reps") }
-        rule.onNodeWithText("Record set").performScrollTo().performClick()
+        rule.onNodeWithText("Record set").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
         waitForText("10 reps · L 80 (50+30) · R 80 (50+30) lb nominal")
 
         tap("Right 30 lb rod"); tap("Right 10 lb #1 rod")
         rule.onNodeWithText("Right side: 60 lb nominal").assertExists()
-        rule.onNodeWithText("Record set").performScrollTo().performClick()
+        rule.onNodeWithText("Record set").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
         waitForText("10 reps · L 80 (50+30) · R 60 (50+10) lb nominal")
 
         rule.activityRule.scenario.recreate()

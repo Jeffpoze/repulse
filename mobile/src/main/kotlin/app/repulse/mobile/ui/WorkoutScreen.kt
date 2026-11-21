@@ -16,6 +16,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -47,7 +48,7 @@ fun WorkoutScreen(nav: Navigator) {
     val c = LocalContainer.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
-    fun say(msg: String) { scope.launch { snackbar.showSnackbar(msg) } }
+    fun say(msg: String) { scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(msg, withDismissAction = true, duration = SnackbarDuration.Short) } }
 
     val active by c.active.collectAsStateWithLifecycle()
     val exercises by c.exercises.collectAsStateWithLifecycle()
@@ -129,7 +130,6 @@ fun WorkoutScreen(nav: Navigator) {
                             val m = form.toMeasurement(e.kind, null)
                             val err = c.controller.dispatch(s.id, WorkoutCommand.AddSet(SetId(c.controller.newSetId()), e.id, m)).errorText()
                             if (err != null) say(err) else {
-                                say("Set recorded: ${describe(m)}")
                                 if (settings.autoStartRest) c.controller.dispatch(s.id, WorkoutCommand.StartRest(settings.defaultRestSec))
                             }
                         }
