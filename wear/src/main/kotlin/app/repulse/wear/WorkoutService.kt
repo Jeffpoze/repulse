@@ -58,6 +58,7 @@ class WorkoutService : Service() {
                 when {
                     id == null || status == SessionStatus.FINISHED || status == SessionStatus.DELETED -> {
                         container.heartRate.stop()
+                        container.sync.syncSoon()
                         stopSelf()
                     }
                     status == SessionStatus.PAUSED -> container.heartRate.pause()

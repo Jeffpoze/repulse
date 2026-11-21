@@ -1,5 +1,8 @@
 package app.repulse.mobile.ui
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -115,7 +118,27 @@ fun HomeScreen(nav: Navigator) {
                     OutlinedButton(onClick = { nav.go(Routes.PR3000) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                         Text(if (active == null) "Choose an exercise on the machine" else "Open PR3000 controls")
                     }
+                    val sync by c.sync.status.collectAsStateWithLifecycle()
+                    val watch = sync as? app.repulse.core.lansync.SyncStatus.Paired
+                    if (watch?.connected == true) {
+                        var starting by remember { mutableStateOf(false) }
+                        var startMessage by remember { mutableStateOf<String?>(null) }
+                        OutlinedButton(
+                            enabled = !starting,
+                            onClick = {
+                                starting = true
+                                scope.launch {
+                                    startMessage = c.sync.startOnWatch(Seed.Ids.PR3000_ROUTINE.value) ?: "Started on ${watch.peerName}"
+                                    starting = false
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        ) { Text(if (starting) "Starting on watch…" else "Start on watch") }
+                        startMessage?.let { Hint(it) }
+                    }
                 }
+
+                WatchSyncPanel()
 
                 // This week.
                 val i = insights
@@ -173,7 +196,7 @@ fun HomeScreen(nav: Navigator) {
                 ActionTile("Power Rods & settings", "Inventory, presets, rest timer, units", onClick = { nav.go(Routes.EQUIPMENT) }, modifier = Modifier.fillMaxWidth())
                 if (active != null) Hint("Finish the current workout to start another.")
 
-                Hint("Offline build ${BuildConfig.VERSION_NAME}. Coming later: watch sync, Health Connect, export/import, trend charts.")
+                Hint("Build ${BuildConfig.VERSION_NAME}. Coming later: Health Connect, export/import, trend charts.")
             }
         }
     }

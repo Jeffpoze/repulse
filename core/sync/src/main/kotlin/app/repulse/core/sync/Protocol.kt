@@ -1,0 +1,183 @@
+package app.repulse.core.sync
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+/** Bumped on incompatible changes. A peer with a different version is told to update. */
+const val PROTOCOL_VERSION = 1
+
+/** mDNS service type the phone advertises on the local network. */
+const val SERVICE_TYPE = "_repulse._tcp"
+
+/** Largest frame either side will accept (a full history snapshot is far smaller). */
+const val MAX_FRAME_BYTES = 16 * 1024 * 1024
+
+val SyncJson = Json {
+    classDiscriminator = "t"
+    ignoreUnknownKeys = true
+    encodeDefaults = true
+}
+
+object Modes {
+    const val PAIR = "pair"
+    const val SYNC = "sync"
+}
+
+/** First frame from the watch, in the clear. Contains only public values. */
+@Serializable
+data class ClientHello(
+    val mode: String,
+    val installationId: String,
+    val deviceName: String,
+    val protocol: Int,
+    val nonce: String,
+    val publicKey: String? = null,
+)
+
+/** Phone's reply, in the clear. */
+@Serializable
+data class ServerHello(
+    val accepted: Boolean,
+    val reason: String? = null,
+    val installationId: String,
+    val deviceName: String,
+    val protocol: Int,
+    val nonce: String,
+    val publicKey: String? = null,
+)
+
+/** Everything after the hellos is one of these, encrypted. */
+@Serializable
+sealed interface SyncMessage
+
+/** Sent once the user has confirmed the matching pairing code on that device. */
+@Serializable
+@SerialName("pair_confirm")
+data object PairConfirm : SyncMessage
+
+/**
+ * The sender's shareable state. Sessions are finished or deleted ones only: open workouts stay
+ * on the device that started them. Templates are sent by the phone only.
+ */
+@Serializable
+@SerialName("snapshot")
+data class Snapshot(
+    val sessions: List<SessionDto>,
+    val heartRate: List<HeartRateDto> = emptyList(),
+    val templates: TemplatesDto? = null,
+) : SyncMessage
+
+/** Sent after a snapshot has been applied and committed. */
+@Serializable
+@SerialName("ack")
+data class Ack(val sessionsApplied: Int, val setRevisionsApplied: Int) : SyncMessage
+
+/** Phone asks the watch to start a routine. The watch owns the resulting workout. */
+@Serializable
+@SerialName("start_routine")
+data class StartRoutine(val requestId: String, val routineId: String) : SyncMessage
+
+@Serializable
+@SerialName("start_result")
+data class StartResult(val requestId: String, val started: Boolean, val reason: String? = null) : SyncMessage
+
+@Serializable
+@SerialName("ping")
+data object Ping : SyncMessage
+
+@Serializable
+data class SessionDto(
+    val id: String,
+    val title: String,
+    val routineId: String? = null,
+    val status: String,
+    val startedAtMs: Long,
+    val startOffsetSec: Int,
+    val endedAtMs: Long? = null,
+    val endOffsetSec: Int? = null,
+    val currentIndex: Int = 0,
+    val activeAccumulatedMs: Long = 0,
+    val revision: Long,
+    val exercises: List<SessionExerciseDto> = emptyList(),
+    /** Every revision of every set, so corrections and deletions merge by revision. */
+    val sets: List<SetRevisionDto> = emptyList(),
+)
+
+@Serializable
+data class SessionExerciseDto(
+    val position: Int,
+    val exerciseId: String,
+    val skipped: Boolean = false,
+    val targetSets: Int? = null,
+    val targetReps: Int? = null,
+    val restSec: Int? = null,
+)
+
+@Serializable
+data class SetRevisionDto(
+    val setId: String,
+    val revision: Int,
+    val exerciseId: String,
+    val reps: Int? = null,
+    val weightValue: Double? = null,
+    val weightUnit: String? = null,
+    val rodsJson: String? = null,
+    val durationSec: Int? = null,
+    val distanceValue: Double? = null,
+    val distanceUnit: String? = null,
+    val completedAtMs: Long,
+    val offsetSec: Int,
+    val deleted: Boolean = false,
+    val note: String? = null,
+)
+
+@Serializable
+data class HeartRateDto(val sessionId: String, val epochMs: Long, val bpm: Int)
+
+@Serializable
+data class TemplatesDto(
+    val exercises: List<ExerciseDto>,
+    val routines: List<RoutineDto>,
+    val rods: List<RodDto>,
+    val presets: List<PresetDto>,
+    val settings: Map<String, String> = emptyMap(),
+)
+
+@Serializable
+data class ExerciseDto(
+    val id: String,
+    val name: String,
+    val kind: String,
+    val station: String? = null,
+    val stationVerified: Boolean = false,
+    val manualName: String? = null,
+    val stationNote: String? = null,
+    val builtIn: Boolean = false,
+    val archived: Boolean = false,
+)
+
+@Serializable
+data class RoutineDto(
+    val id: String,
+    val name: String,
+    val builtIn: Boolean,
+    val archived: Boolean,
+    val updatedAtMs: Long,
+    val entries: List<RoutineEntryDto>,
+)
+
+@Serializable
+data class RoutineEntryDto(
+    val position: Int,
+    val exerciseId: String,
+    val targetSets: Int? = null,
+    val targetReps: Int? = null,
+    val restSec: Int? = null,
+)
+
+@Serializable
+data class RodDto(val id: String, val side: String, val nominalLb: Int, val position: Int, val retired: Boolean)
+
+@Serializable
+data class PresetDto(val id: String, val name: String, val leftLb: String, val rightLb: String)

@@ -191,3 +191,40 @@ abstract class HeartRateDao {
     @Query("DELETE FROM heart_rate_sample WHERE sessionId = :sessionId")
     abstract suspend fun deleteFor(sessionId: String)
 }
+
+/** Read and write access used only by sync. Shareable sessions are finished or deleted ones. */
+@Dao
+abstract class SyncDao {
+    @Query("SELECT * FROM session WHERE status IN ('FINISHED', 'DELETED')")
+    abstract suspend fun shareableSessions(): List<SessionEntity>
+
+    @Query("SELECT se.* FROM session_exercise se JOIN session s ON s.id = se.sessionId WHERE s.status IN ('FINISHED', 'DELETED')")
+    abstract suspend fun shareableSessionExercises(): List<SessionExerciseEntity>
+
+    @Query("SELECT r.* FROM set_revision r JOIN session s ON s.id = r.sessionId WHERE s.status IN ('FINISHED', 'DELETED')")
+    abstract suspend fun shareableSetRevisions(): List<SetRevisionEntity>
+
+    @Query("SELECT h.* FROM heart_rate_sample h JOIN session s ON s.id = h.sessionId WHERE s.status IN ('FINISHED', 'DELETED')")
+    abstract suspend fun shareableHeartRate(): List<HeartRateSampleEntity>
+
+    @Query("SELECT * FROM routine")
+    abstract suspend fun allRoutines(): List<RoutineEntity>
+
+    @Query("SELECT * FROM routine_entry")
+    abstract suspend fun allRoutineEntries(): List<RoutineEntryEntity>
+
+    @Query("SELECT * FROM rod_preset")
+    abstract suspend fun allPresets(): List<RodPresetEntity>
+
+    @Upsert
+    abstract suspend fun upsertExercises(items: List<ExerciseEntity>)
+
+    @Upsert
+    abstract suspend fun upsertRods(items: List<RodEntity>)
+
+    @Upsert
+    abstract suspend fun upsertPresets(items: List<RodPresetEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    abstract suspend fun insertHeartRate(items: List<HeartRateSampleEntity>)
+}

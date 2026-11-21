@@ -1,0 +1,262 @@
+package app.repulse.core.lansync
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
+import android.util.Log
+import app.repulse.core.database.SyncStore
+import app.repulse.core.sync.Ack
+import app.repulse.core.sync.FramedStream
+import app.repulse.core.sync.Handshake
+import app.repulse.core.sync.PairConfirm
+import app.repulse.core.sync.PeerInfo
+import app.repulse.core.sync.PendingPairing
+import app.repulse.core.sync.Ping
+import app.repulse.core.sync.SecureChannel
+import app.repulse.core.sync.Snapshot
+import app.repulse.core.sync.StartResult
+import app.repulse.core.sync.StartRoutine
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.net.InetSocketAddress
+import java.net.Socket
+
+/**
+ * The watch side of home Wi-Fi sync. While the app is in use it finds the paired phone over
+ * mDNS, exchanges snapshots (watch workouts up, phone templates down) and listens for "start"
+ * commands. Away from the phone's Wi-Fi it keeps working and retries with backoff.
+ */
+class WatchSyncClient(
+    private val context: Context,
+    private val store: SyncStore,
+    private val scope: CoroutineScope,
+    /** Starts the routine on this watch; returns an error message or null on success. */
+    private val startRoutine: suspend (routineId: String) -> String?,
+) {
+    private val _status = MutableStateFlow<SyncStatus>(SyncStatus.NotPaired)
+    val status: StateFlow<SyncStatus> = _status
+    private val _remoteStarts = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    /** Emits routine IDs started from the phone, so the UI can open the workout. */
+    val remoteStarts: SharedFlow<String> = _remoteStarts
+
+    private var loop: Job? = null
+    private val trigger = Channel<Unit>(Channel.CONFLATED)
+    private var localConfirm = CompletableDeferred<Boolean>()
+    @Volatile private var pending: PendingPairing? = null
+    private var wifi: ConnectivityManager.NetworkCallback? = null
+
+    init {
+        scope.launch { refresh() }
+    }
+
+    private suspend fun refresh(message: String? = null, connected: Boolean = false) {
+        val p = store.pairing()
+        _status.value = if (p == null) SyncStatus.NotPaired else SyncStatus.Paired(p.peer.deviceName, connected, store.lastSyncMs(), message)
+    }
+
+    private suspend fun me() = PeerInfo(store.installationId(), deviceName())
+
+    /** Call with true while the app is visible or a workout is running. */
+    fun setActive(active: Boolean) {
+        if (active) {
+            if (loop?.isActive == true) return
+            loop = scope.launch(Dispatchers.IO) { runLoop() }
+        } else {
+            val job = loop ?: return
+            loop = null
+            scope.launch {
+                // One last exchange so a just-finished workout reaches the phone.
+                trigger.trySend(Unit)
+                delay(8_000)
+                job.cancelAndJoin()
+                releaseWifi()
+                refresh()
+            }
+        }
+    }
+
+    /** Ask for an exchange now (e.g. right after finishing a workout). */
+    fun syncSoon() {
+        trigger.trySend(Unit)
+    }
+
+    private suspend fun runLoop() {
+        var backoff = 5_000L
+        requestWifi()
+        while (kotlinx.coroutines.currentCoroutineContext().isActive) {
+            val pairing = store.pairing() ?: run { refresh(); return }
+            val address = discoverPhone(context, DISCOVERY_TIMEOUT_MS)
+            if (address == null) {
+                refresh("Phone not found on this Wi-Fi")
+                delay(backoff)
+                backoff = (backoff * 2).coerceAtMost(60_000)
+                continue
+            }
+            try {
+                Socket().use { socket ->
+                    socket.connect(InetSocketAddress(address.first, address.second), 5_000)
+                    val io = FramedStream(socket.getInputStream(), socket.getOutputStream())
+                    val channel = Handshake.clientSync(io, me(), pairing.key, pairing.peer.installationId)
+                    backoff = 5_000L
+                    refresh(connected = true)
+                    session(channel, socket)
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.d(TAG, "Sync connection ended: ${e.message}")
+                refresh(e.message?.takeIf { it.startsWith("Update") || it.contains("different") })
+            }
+            delay(backoff)
+        }
+    }
+
+    private suspend fun session(channel: SecureChannel, socket: Socket) = coroutineScope {
+        val reader = launch(Dispatchers.IO) {
+            while (isActive) {
+                when (val msg = runInterruptible { channel.receive() }) {
+                    is Snapshot -> {
+                        val result = store.apply(msg, acceptTemplates = true)
+                        channel.send(Ack(result.sessions, result.setRevisions))
+                        store.setLastSync(System.currentTimeMillis())
+                        refresh(connected = true)
+                    }
+                    is StartRoutine -> {
+                        val error = startRoutine(msg.routineId)
+                        channel.send(StartResult(msg.requestId, error == null, error))
+                        if (error == null) _remoteStarts.tryEmit(msg.routineId)
+                        trigger.trySend(Unit)
+                    }
+                    is Ack, Ping -> Unit
+                    else -> Unit
+                }
+            }
+        }
+        try {
+            while (isActive && reader.isActive) {
+                channel.send(store.exportSessions())
+                // Exchange again on request or every minute while connected.
+                withTimeoutOrNull(EXCHANGE_INTERVAL_MS) { trigger.receive() }
+            }
+        } finally {
+            // Closing the socket is what unblocks the reader thread.
+            runCatching { socket.close() }
+            reader.cancel()
+        }
+    }
+
+    // ---- Pairing ----
+
+    fun beginPairing() {
+        loop?.cancel()
+        loop = null
+        localConfirm = CompletableDeferred()
+        _status.value = SyncStatus.PairingWaiting
+        scope.launch(Dispatchers.IO) {
+            requestWifi()
+            val address = discoverPhone(context, DISCOVERY_TIMEOUT_MS)
+            if (address == null) {
+                _status.value = SyncStatus.Failed("Phone not found. Open Watch sync on the phone, tap Pair a watch, and use the same Wi-Fi.")
+                return@launch
+            }
+            try {
+                Socket().use { socket ->
+                    socket.connect(InetSocketAddress(address.first, address.second), 5_000)
+                    val io = FramedStream(socket.getInputStream(), socket.getOutputStream())
+                    val p = Handshake.clientPair(io, me())
+                    pending = p
+                    _status.value = SyncStatus.PairingCode(p.code, p.peer.deviceName, confirmedHere = false)
+                    val ok = withTimeoutOrNull(120_000) {
+                        coroutineScope {
+                            val remote = async(Dispatchers.IO) { runInterruptible { p.channel.receive() } == PairConfirm }
+                            if (!localConfirm.await()) { remote.cancel(); return@coroutineScope false }
+                            p.channel.send(PairConfirm)
+                            remote.await()
+                        }
+                    } ?: false
+                    pending = null
+                    if (ok) {
+                        store.savePairing(p.peer, p.pairKey)
+                        refresh("Paired with ${p.peer.deviceName}")
+                        setActive(true)
+                    } else {
+                        _status.value = SyncStatus.Failed("Pairing was not confirmed on both devices")
+                    }
+                }
+            } catch (e: Exception) {
+                pending = null
+                _status.value = SyncStatus.Failed(e.message ?: "Pairing failed")
+            }
+        }
+    }
+
+    fun confirmPairing() {
+        val p = pending ?: return
+        localConfirm.complete(true)
+        _status.value = SyncStatus.PairingCode(p.code, p.peer.deviceName, confirmedHere = true)
+    }
+
+    fun cancelPairing() {
+        localConfirm.complete(false)
+        pending = null
+        scope.launch { refresh() }
+    }
+
+    suspend fun unpair() {
+        loop?.cancel()
+        loop = null
+        store.clearPairing()
+        releaseWifi()
+        refresh()
+    }
+
+    // ---- Wi-Fi ----
+
+    /** Watches often keep Wi-Fi off; ask for it while syncing and route our sockets over it. */
+    private fun requestWifi() {
+        if (wifi != null) return
+        val cm = context.getSystemService(ConnectivityManager::class.java) ?: return
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                cm.bindProcessToNetwork(network)
+            }
+        }
+        runCatching {
+            cm.requestNetwork(NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), callback)
+            wifi = callback
+        }
+    }
+
+    private fun releaseWifi() {
+        val cb = wifi ?: return
+        wifi = null
+        val cm = context.getSystemService(ConnectivityManager::class.java) ?: return
+        runCatching {
+            cm.bindProcessToNetwork(null)
+            cm.unregisterNetworkCallback(cb)
+        }
+    }
+
+    private companion object {
+        const val DISCOVERY_TIMEOUT_MS = 12_000L
+        const val EXCHANGE_INTERVAL_MS = 60_000L
+    }
+}

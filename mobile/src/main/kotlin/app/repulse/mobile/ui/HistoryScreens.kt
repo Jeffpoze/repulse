@@ -1,5 +1,7 @@
 package app.repulse.mobile.ui
 
+import androidx.compose.ui.Alignment
+import androidx.compose.runtime.produceState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -87,6 +89,14 @@ fun SessionDetailScreen(nav: Navigator, id: SessionId) {
             "${totals.setCount} sets · free-weight volume ${formatNumber(totals.freeWeightVolumeLb)} lb · " +
                 "bodyweight reps ${totals.bodyweightReps} · Power Rod sets ${totals.rodSets}",
         )
+        val hr by produceState<app.repulse.core.model.HeartRateSummary?>(null, s.id, s.revision) { value = c.heartRates.summary(s.id) }
+        hr?.let { h ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatTile("${h.avgBpm}", "bpm", "Avg heart rate", Modifier.weight(1f))
+                StatTile("${h.maxBpm}", "bpm", "Max heart rate", Modifier.weight(1f))
+            }
+            Hint("From the watch (${h.count} readings).")
+        }
 
         val grouped = s.liveSets.groupBy { it.exerciseId }
         for ((exerciseId, sets) in grouped) {

@@ -9,6 +9,19 @@ import androidx.wear.compose.material.Colors
 import androidx.wear.compose.material.MaterialTheme
 
 class WearActivity : ComponentActivity() {
+    private val container get() = (application as WearApplication).container
+
+    // Sync with the phone while the app is on screen; a final exchange runs when it leaves.
+    override fun onStart() {
+        super.onStart()
+        container.sync.setActive(true)
+    }
+
+    override fun onStop() {
+        container.sync.setActive(false)
+        super.onStop()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val container = (application as WearApplication).container

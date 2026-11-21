@@ -36,6 +36,7 @@ room {
 
 dependencies {
     api(project(":core:workout"))
+    api(project(":core:sync"))
     implementation(libs.room.runtime)
     implementation(libs.room.ktx)
     ksp(libs.room.compiler)
