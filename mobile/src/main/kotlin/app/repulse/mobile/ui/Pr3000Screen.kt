@@ -65,6 +65,7 @@ import app.repulse.core.model.SetId
 import app.repulse.core.model.Side
 import app.repulse.core.model.formatDuration
 import app.repulse.core.workout.ActiveTime
+import app.repulse.core.workout.RestPolicy
 import app.repulse.core.workout.Outcome
 import app.repulse.core.workout.UserSettings
 import app.repulse.core.workout.WorkoutCommand
@@ -204,16 +205,22 @@ fun Pr3000Screen(nav: Navigator) {
         }
 
         if (!listMode) {
+            val rest = active?.rest
+            val resting = if (rest == null) false else {
+                val tick = rememberTicker()
+                remember(rest, tick) { !RestPolicy.isDue(rest, c.clock) }
+            }
+            val moving = active?.status == SessionStatus.ACTIVE && !resting && exercise?.station != null
             Pr3000Schematic(
                 selected = station,
                 floorSeated = exercise?.id == Seed.Ids.FLOOR_SEATED_ROW,
-                moving = active?.status == SessionStatus.ACTIVE && active?.rest == null && exercise?.station != null,
+                moving = moving,
                 onSelect = ::selectStation,
                 onRods = if (exercise?.kind == ExerciseKind.ROD_MACHINE) {
                     { scope.launch { rodRequester.bringIntoView() } }
                 } else null,
             )
-            if (active?.status == SessionStatus.ACTIVE && exercise?.station != null) Hint("Tempo preview · follow your own pace")
+            if (moving) Hint("Tempo preview · follow your own pace")
             if (station != null) {
                 SectionTitle("${station.title} exercises")
                 val here = machine.filter { it.station == station }

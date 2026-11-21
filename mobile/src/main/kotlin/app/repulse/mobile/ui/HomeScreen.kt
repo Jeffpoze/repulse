@@ -98,6 +98,14 @@ fun HomeScreen(nav: Navigator) {
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    Button(
+                        onClick = { scope.launch { c.controller.startRoutine(Seed.Ids.PR3000_ROUTINE); nav.go(Routes.PR3000) } },
+                        enabled = active == null,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                    ) { Text("Start Bowflex workout") }
+                    OutlinedButton(onClick = { nav.go(Routes.PR3000) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                        Text(if (active == null) "Choose an exercise on the machine" else "Open PR3000 controls")
+                    }
                     routine?.let { r ->
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             r.entries.forEachIndexed { idx, entry ->
@@ -109,14 +117,6 @@ fun HomeScreen(nav: Navigator) {
                                 }
                             }
                         }
-                    }
-                    Button(
-                        onClick = { scope.launch { c.controller.startRoutine(Seed.Ids.PR3000_ROUTINE); nav.go(Routes.PR3000) } },
-                        enabled = active == null,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                    ) { Text("Start Bowflex workout") }
-                    OutlinedButton(onClick = { nav.go(Routes.PR3000) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                        Text(if (active == null) "Choose an exercise on the machine" else "Open PR3000 controls")
                     }
                     val sync by c.sync.status.collectAsStateWithLifecycle()
                     val watch = sync as? app.repulse.core.lansync.SyncStatus.Paired
