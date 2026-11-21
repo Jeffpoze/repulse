@@ -26,6 +26,8 @@ data class PersonalBest(
     val at: Instant,
 )
 
+data class TrainingDay(val workouts: Int, val sets: Int, val activeMillis: Long)
+
 data class ProgressSet(val at: Instant, val reps: Int, val rods: RodLoad?)
 
 data class Insights(
@@ -41,6 +43,8 @@ data class Insights(
     val muscleSets7d: Map<MuscleGroup, Int>,
     val bests: List<PersonalBest>,
     val dailySets: List<Int> = emptyList(),
+    val through: LocalDate? = null,
+    val trainingDays: Map<LocalDate, TrainingDay> = emptyMap(),
     val exerciseProgress: Map<ExerciseId, List<ProgressSet>> = emptyMap(),
 ) {
     companion object {
@@ -96,6 +100,10 @@ data class Insights(
                 totalWorkouts = done.size,
                 muscleSets7d = muscle,
                 bests = bests.values.sortedByDescending { it.at },
+                through = today,
+                trainingDays = done.filter { !day(it).isAfter(today) }.groupBy(::day).mapValues { (_, sessions) ->
+                    TrainingDay(sessions.size, sessions.sumOf { it.liveSets.size }, sessions.sumOf { it.clock.accumulatedMs })
+                },
                 dailySets = DayOfWeek.entries.map { weekday -> thisWeek.filter { day(it).dayOfWeek == weekday }.sumOf { it.liveSets.size } },
                 exerciseProgress = done.flatMap { it.liveSets }.groupBy { it.exerciseId }.mapValues { (_, sets) ->
                     sets.sortedByDescending { it.completedAt }.mapNotNull { set ->

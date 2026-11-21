@@ -82,6 +82,21 @@ class SyncStoreTest {
         assertEquals(SessionStatus.DELETED, RoomSessionRepository(phone).session(s.id)!!.status)
     }
 
+    @Test fun workoutBackupRoundTripsAndRestoresOnce() = runTest {
+        val c = controller(watch)
+        val s = c.start("Backed up workout", null, listOf(Seed.Ids.WALL_PUSH_UP))
+        c.dispatch(s.id, WorkoutCommand.AddSet(SetId("backup-set"), Seed.Ids.WALL_PUSH_UP, Measurement(reps = 12)))
+        c.dispatch(s.id, WorkoutCommand.Finish)
+        val source = SyncStore(watch)
+        val decoded = WorkoutBackupCodec.decode(
+            WorkoutBackupCodec.encode(source.exportSessions(), source.exportTemplates().exercises),
+        )
+        val destination = SyncStore(phone)
+        assertEquals(1, destination.restoreWorkouts(decoded).sessions)
+        assertEquals(0, destination.restoreWorkouts(decoded).sessions)
+        assertEquals(12, RoomSessionRepository(phone).session(s.id)!!.liveSets.single().measurement.reps)
+    }
+
     @Test fun openWorkoutIsNeverOverwritten() = runTest {
         val c = controller(watch)
         val open = c.start("open", null, listOf(Seed.Ids.WALL_PUSH_UP))

@@ -96,6 +96,13 @@ class SyncStore(private val db: RepulseDatabase) {
      * session rows follow [SyncRules.incomingSessionWins], invalid items are skipped. Templates
      * replace local ones only when [acceptTemplates] (the watch accepts the phone's).
      */
+    suspend fun restoreWorkouts(backup: WorkoutBackup): ApplyResult = db.withTransaction {
+        db.catalogDao().insertExercisesIfAbsent(backup.exercises.map {
+            ExerciseEntity(it.id, it.name, it.kind, it.station, it.stationVerified, it.manualName, it.stationNote, it.builtIn, it.archived)
+        })
+        apply(backup.workouts, acceptTemplates = false)
+    }
+
     suspend fun apply(snapshot: Snapshot, acceptTemplates: Boolean): ApplyResult = db.withTransaction {
         var sessionsApplied = 0
         var revisionsApplied = 0

@@ -26,6 +26,7 @@ class Navigator(private val get: () -> List<String>, private val set: (List<Stri
 
 object Routes {
     const val HOME = "home"
+    const val BACKUP = "backup"
     const val PROGRESS = "progress"
     const val PR3000 = "pr3000"
     const val WORKOUT = "workout"
@@ -48,6 +49,7 @@ fun RepulseNav() {
         Box(Modifier.weight(1f)) {
     when {
         route == Routes.HOME -> HomeScreen(nav)
+        route == Routes.BACKUP -> BackupScreen(nav)
         route == Routes.PROGRESS -> ProgressScreen(nav)
         route == Routes.PR3000 -> Pr3000Screen(nav)
         route == Routes.WORKOUT -> WorkoutScreen(nav)

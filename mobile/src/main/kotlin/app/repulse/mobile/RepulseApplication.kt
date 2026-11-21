@@ -24,6 +24,7 @@ import app.repulse.core.workout.Insights
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.mapLatest
 import java.time.Duration
 import java.time.Instant
@@ -47,6 +48,7 @@ class AppContainer(context: Context) {
     private val appContext = context.applicationContext
     val heartRates = RoomHeartRateRepository(database)
     val syncStore = SyncStore(database)
+    internal val backups = WorkoutBackups(appContext, syncStore)
     /** Home Wi-Fi sync with the paired watch (local network only). */
     val sync by lazy { PhoneSyncServer(appContext, syncStore, scope) }
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -71,6 +73,11 @@ class AppContainer(context: Context) {
 
     init {
         scope.launch { Seeder.ensureSeeded(database) }
+        scope.launch {
+            sessions.observeHistory().collect {
+                backups.save()
+            }
+        }
         sync.start()
     }
 }

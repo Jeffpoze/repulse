@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
@@ -28,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import app.repulse.core.model.Exercise
 import app.repulse.core.model.Side
 import app.repulse.core.workout.Insights
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
@@ -35,6 +37,11 @@ import java.time.format.DateTimeFormatter
 internal fun ProgressPanel(insights: Insights?, exercises: List<Exercise>) {
     val progress = insights?.exerciseProgress.orEmpty()
     val available = exercises.filter { !progress[it.id].isNullOrEmpty() }
+    var days by rememberSaveable { mutableStateOf(7) }
+    val lastDay = insights?.through ?: LocalDate.now()
+    val interval = when (days) { 30 -> 5; 90 -> 15; else -> 1 }
+    val buckets = (days - 1 downTo 0).map { lastDay.minusDays(it.toLong()) }.chunked(interval)
+    val range = buckets.flatten().mapNotNull { insights?.trainingDays?.get(it) }
     var exerciseKey by rememberSaveable { mutableStateOf<String?>(null) }
     var menu by rememberSaveable { mutableStateOf(false) }
     var showRods by rememberSaveable { mutableStateOf(false) }
@@ -44,8 +51,23 @@ internal fun ProgressPanel(insights: Insights?, exercises: List<Exercise>) {
 
     Panel {
         Eyebrow("Progress", accent = true)
-        Text("Sets this week", style = MaterialTheme.typography.titleMedium)
-        ProgressBars(insights?.dailySets?.takeIf { it.size == 7 } ?: List(7) { 0 }, listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (option in listOf(7, 30, 90)) {
+                FilterChip(selected = days == option, onClick = { days = option }, label = { Text("$option days") })
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StatTile(range.sumOf { it.workouts }.toString(), null, "Workouts", Modifier.weight(1f))
+            StatTile(range.sumOf { it.sets }.toString(), null, "Sets", Modifier.weight(1f))
+            StatTile((range.sumOf { it.activeMillis } / 60_000).toString(), null, "Active min", Modifier.weight(1f))
+        }
+        Text(if (days == 7) "Sets by day" else "Sets per $interval days", style = MaterialTheme.typography.titleMedium)
+        val dateLabel = DateTimeFormatter.ofPattern(if (days == 7) "EEE" else "M/d")
+        ProgressBars(
+            buckets.map { bucket -> bucket.sumOf { insights?.trainingDays?.get(it)?.sets ?: 0 } },
+            buckets.map { it.first().format(dateLabel) },
+        )
+        Text("Exercise trends", style = MaterialTheme.typography.titleMedium)
         if (exercise == null) {
             Hint("Finish a workout with logged reps to see an exercise trend.")
         } else {
