@@ -16,6 +16,8 @@ concurrency:
 env:
   BUILD_TOOLS_VERSION: "36.0.0"
   ANDROID_PLATFORM: "android-36"
+  # SHA-256 of signing/debug.keystore; every debug APK must carry this certificate.
+  DEBUG_CERT_SHA256: "2ffaea60b8956f2a64d889218d4992f20bc4ecc1f4eced5bf10ad382740256f0"
 
 jobs:
   build:
@@ -73,6 +75,7 @@ jobs:
           wear/build/outputs/apk/debug/wear-debug.apk
           app.repulse.debug
           dist
+          "$DEBUG_CERT_SHA256"
 
       - name: Upload phone APK
         id: phone
@@ -124,7 +127,7 @@ jobs:
             echo "| [repulse-phone-debug](${PHONE_URL}) | \`${PHONE_SHA}\` |"
             echo "| [repulse-wear-debug](${WEAR_URL}) | \`${WEAR_SHA}\` |"
             echo
-            echo "Signing certificate SHA-256 (runner debug key, this run only): \`${CERT}\`"
+            echo "Signing certificate SHA-256 (fixed REPULSE debug key): \`${CERT}\`"
             echo
-            echo "Install the phone and watch APKs from the **same run**. A later run uses a different debug key, so uninstall first (this erases local data)."
+            echo "Debug builds share one key, so a newer APK installs over an older one and keeps its data."
           } >> "$GITHUB_STEP_SUMMARY"

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Verifies the phone and watch APKs from one build before anything is published.
-# Usage: ci/verify-apks.sh <phone.apk> <wear.apk> <expected-app-id> <out-dir>
+# Usage: ci/verify-apks.sh <phone.apk> <wear.apk> <expected-app-id> <out-dir> [expected-cert-sha256]
 set -euo pipefail
 
-PHONE="$1"; WEAR="$2"; APP_ID="$3"; OUT="$4"
+PHONE="$1"; WEAR="$2"; APP_ID="$3"; OUT="$4"; EXPECTED_CERT="${5:-}"
 BT="${ANDROID_HOME}/build-tools/${BUILD_TOOLS_VERSION}"
 APKSIGNER="${BT}/apksigner"
 AAPT2="${BT}/aapt2"
@@ -42,6 +42,7 @@ cert() { "$APKSIGNER" verify --print-certs "$1" | sed -n 's/^Signer #1 certifica
 P_CERT="$(cert "$PHONE")"; W_CERT="$(cert "$WEAR")"
 [[ -n "$P_CERT" ]] || fail "Could not read phone signing certificate"
 [[ "$P_CERT" == "$W_CERT" ]] || fail "Signing certificates differ: phone $P_CERT, watch $W_CERT"
+if [[ -n "$EXPECTED_CERT" && "$P_CERT" != "$EXPECTED_CERT" ]]; then fail "APKs are signed with $P_CERT, expected $EXPECTED_CERT"; fi
 
 mkdir -p "$OUT/phone" "$OUT/wear"
 cp "$PHONE" "$OUT/phone/repulse-phone-debug.apk"
@@ -59,7 +60,7 @@ commit: ${GITHUB_SHA:-unknown}
 run: ${GITHUB_SERVER_URL:-}/${GITHUB_REPOSITORY:-}/actions/runs/${GITHUB_RUN_ID:-}
 run_attempt: ${GITHUB_RUN_ATTEMPT:-}
 signing_cert_sha256: $P_CERT
-signing_note: Debug key generated on the CI runner for this run only. Install phone and watch APKs from the same run.
+signing_note: Fixed REPULSE debug key (signing/README.md). Debug builds update in place over each other.
 META
 }
 write_meta "$OUT/phone" repulse-phone-debug.apk

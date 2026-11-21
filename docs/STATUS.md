@@ -4,7 +4,7 @@
 
 | Item | State |
 |---|---|
-| Phone and watch debug APKs from one CI run, same key, verified identity and watch feature | Built in CI (see the latest *Android build* run) |
+| Phone and watch debug APKs from one CI run, same key, verified identity and watch feature | Built in CI with the fixed debug key; CI checks the certificate |
 | Interactive PR3000 screen: schematic, station list, exercise list, rod banks, presets, mirror preview, last used | Implemented |
 | Editable *Bowflex PR3000 — Full Body* routine; general catalog, custom exercises, routines | Implemented |
 | Manual logging, amend (revisioned), delete (tombstone), repeat, reorder/skip | Implemented |

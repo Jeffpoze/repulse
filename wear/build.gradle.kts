@@ -8,6 +8,16 @@ android {
     namespace = "app.repulse.wear"
     compileSdk = 36
 
+    signingConfigs {
+        // Fixed debug-only key (see signing/README.md) so every debug build updates in place.
+        getByName("debug") {
+            storeFile = rootProject.file("signing/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     defaultConfig {
         // Same application ID as the phone for this channel (required for the Data Layer later).
         applicationId = "app.repulse"
