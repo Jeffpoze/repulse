@@ -1,6 +1,8 @@
 package app.repulse.mobile.ui
 
 import android.Manifest
+import android.content.Intent
+import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -58,6 +60,7 @@ internal fun CardioDashboard(
     val context = LocalContext.current
     val tracker = LocalContainer.current.cardio
     val reading by tracker.reading.collectAsStateWithLifecycle()
+    val location by tracker.shareLocation.collectAsStateWithLifecycle()
     val weight by tracker.weight.collectAsStateWithLifecycle()
     var weightDraft by remember { mutableStateOf<String?>(null) }
     var precise by remember { mutableStateOf(CardioTracking.hasPreciseLocation(context)) }
@@ -101,6 +104,20 @@ internal fun CardioDashboard(
             OutlinedButton(onClick = { permission.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)) }) {
                 Text("Enable precise location")
             }
+        }
+        val fix = location?.takeIf {
+            it.sessionId == session.id && precise &&
+                SystemClock.elapsedRealtimeNanos() - it.elapsedNanos in 0L..30_000_000_000L
+        }
+        if (fix != null) {
+            TextButton(onClick = {
+                val age = SystemClock.elapsedRealtimeNanos() - fix.elapsedNanos
+                if (age in 0L..30_000_000_000L) {
+                    val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+                        .putExtra(Intent.EXTRA_TEXT, "https://www.google.com/maps/search/?api=1&query=${fix.latitude}%2C${fix.longitude}")
+                    context.startActivity(Intent.createChooser(send, "Share current location"))
+                }
+            }) { Text("Share current location") }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = onPause, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {

@@ -57,6 +57,10 @@ enum class OutdoorActivity(val exerciseId: ExerciseId, val title: String, val ma
     }
 }
 
+data class ShareLocation(val sessionId: SessionId, val latitude: Double, val longitude: Double, val elapsedNanos: Long)
+
+const val REMOTE_OUTDOOR_WALK = "repulse.remote.outdoor_walk"
+
 data class CardioReading(val sessionId: SessionId, val meters: Double, val hasFix: Boolean)
 data class CalorieEstimate(val active: Int, val total: Int)
 
@@ -82,6 +86,8 @@ class CardioTracking(
     private val preferences = context.getSharedPreferences("activity_tracking", Context.MODE_PRIVATE)
     private val _reading = MutableStateFlow<CardioReading?>(null)
     val reading = _reading.asStateFlow()
+    private val _shareLocation = MutableStateFlow<ShareLocation?>(null)
+    val shareLocation = _shareLocation.asStateFlow()
     private val _weight = MutableStateFlow(preferences.getString("weight_kg", null)?.toDoubleOrNull())
     val weight = _weight.asStateFlow()
     val walkPrompts = WalkPrompts(context, active)
@@ -99,6 +105,14 @@ class CardioTracking(
     internal fun publish(id: SessionId, meters: Double, fix: Boolean) {
         preferences.edit().putString("workout", id.value).putString("meters", meters.toString()).apply()
         _reading.value = CardioReading(id, meters, fix)
+    }
+
+    internal fun updateShareLocation(id: SessionId, location: Location) {
+        _shareLocation.value = ShareLocation(id, location.latitude, location.longitude, location.elapsedRealtimeNanos)
+    }
+
+    internal fun clearShareLocation() {
+        _shareLocation.value = null
     }
 
     fun ensureRunning() {
@@ -143,6 +157,7 @@ class CardioService : Service() {
         if (session?.id != id || session.status != SessionStatus.ACTIVE || OutdoorActivity.of(session) != type) return@LocationListener
         val ageSeconds = (SystemClock.elapsedRealtimeNanos() - fix.elapsedRealtimeNanos) / 1e9
         if (!fix.hasAccuracy() || fix.accuracy > 25f || ageSeconds !in 0.0..15.0) return@LocationListener
+        tracking.updateShareLocation(id, fix)
         val old = previous
         val meters = tracking.meters(id)
         if (old == null) {
@@ -218,6 +233,7 @@ class CardioService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
     override fun onDestroy() {
+        tracking.clearShareLocation()
         stopListening()
         scope.cancel()
         super.onDestroy()

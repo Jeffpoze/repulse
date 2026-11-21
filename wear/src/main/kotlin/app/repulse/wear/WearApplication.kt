@@ -3,6 +3,8 @@ package app.repulse.wear
 import android.app.Application
 import app.repulse.core.activity.CardioHost
 import app.repulse.core.activity.CardioTracking
+import app.repulse.core.activity.OutdoorActivity
+import app.repulse.core.activity.REMOTE_OUTDOOR_WALK
 import android.content.Context
 import android.os.VibrationEffect
 import android.os.VibratorManager
@@ -62,6 +64,11 @@ class WearContainer(context: Context) {
     val sync = WatchSyncClient(appContext, syncStore, scope) { routineId ->
         when {
             sessions.active() != null -> "A workout is already running on the watch"
+            routineId == REMOTE_OUTDOOR_WALK -> {
+                val walk = OutdoorActivity.WALK
+                controller.start(walk.title, null, listOf(walk.exerciseId))
+                null
+            }
             controller.startRoutine(RoutineId(routineId)) == null -> "That routine isn't on the watch yet. Sync first."
             else -> null
         }

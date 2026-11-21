@@ -28,6 +28,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.repulse.core.model.ExerciseId
+import app.repulse.core.activity.REMOTE_OUTDOOR_WALK
+import app.repulse.core.lansync.SyncStatus
 import app.repulse.core.model.Seed
 import kotlinx.coroutines.launch
 
@@ -36,6 +38,9 @@ internal fun WorkoutChoices(nav: Navigator) {
     val c = LocalContainer.current
     val scope = rememberCoroutineScope()
     val active by c.active.collectAsStateWithLifecycle()
+    val sync by c.sync.status.collectAsStateWithLifecycle()
+    var watchStarting by remember { mutableStateOf(false) }
+    var watchMessage by remember { mutableStateOf<String?>(null) }
 
     var pending by remember { mutableStateOf<Pair<String, ExerciseId>?>(null) }
     var seconds by remember { mutableStateOf(3) }
@@ -63,6 +68,20 @@ internal fun WorkoutChoices(nav: Navigator) {
         WorkoutChoice("Outdoor walk", "GPS distance and pace", active == null) {
             pending = "Outdoor walk" to ExerciseId("ex.cardio.walk")
         }
+        if (active == null && (sync as? SyncStatus.Paired)?.connected == true) {
+            OutlinedButton(
+                enabled = !watchStarting,
+                onClick = {
+                    watchStarting = true
+                    scope.launch {
+                        watchMessage = c.sync.startOnWatch(REMOTE_OUTDOOR_WALK) ?: "Outdoor walk started on your watch."
+                        watchStarting = false
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            ) { Text(if (watchStarting) "Starting on watch…" else "Start walk on watch") }
+        }
+        watchMessage?.let { Hint(it) }
         WorkoutChoice("Outdoor run", "GPS distance and pace", active == null) {
             pending = "Outdoor run" to ExerciseId("ex.cardio.run")
         }
