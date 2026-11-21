@@ -26,6 +26,7 @@ class Navigator(private val get: () -> List<String>, private val set: (List<Stri
 
 object Routes {
     const val HOME = "home"
+    const val WORKOUT_CHOICES = "workout-choices"
     const val BACKUP = "backup"
     const val PROGRESS = "progress"
     const val PR3000 = "pr3000"
@@ -52,6 +53,7 @@ fun RepulseNav() {
         route == Routes.BACKUP -> BackupScreen(nav)
         route == Routes.PROGRESS -> ProgressScreen(nav)
         route == Routes.PR3000 -> Pr3000Screen(nav)
+        route == Routes.WORKOUT_CHOICES -> WorkoutChoices(nav)
         route == Routes.WORKOUT -> WorkoutScreen(nav)
         route == Routes.HISTORY -> HistoryScreen(nav)
         route.startsWith("session/") -> SessionDetailScreen(nav, SessionId(route.removePrefix("session/")))
@@ -64,6 +66,9 @@ fun RepulseNav() {
         }
         NavigationBar {
             NavigationBarItem(selected = route == Routes.HOME, onClick = { nav.home() }, icon = { Text("⌂") }, label = { Text("Home") })
+            NavigationBarItem(selected = route == Routes.WORKOUT_CHOICES || route == Routes.WORKOUT || route == Routes.PR3000, onClick = {
+                if (route != Routes.WORKOUT_CHOICES) nav.go(Routes.WORKOUT_CHOICES)
+            }, icon = { Text("▶") }, label = { Text("Workout") })
             NavigationBarItem(selected = route == Routes.PROGRESS, onClick = {
                 if (route != Routes.PROGRESS) nav.go(Routes.PROGRESS)
             }, icon = { Text("▥") }, label = { Text("Progress") })
