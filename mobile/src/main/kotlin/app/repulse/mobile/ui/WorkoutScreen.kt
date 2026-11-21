@@ -49,9 +49,9 @@ fun WorkoutScreen(nav: Navigator) {
     val snackbar = remember { SnackbarHostState() }
     fun say(msg: String) { scope.launch { snackbar.showSnackbar(msg) } }
 
-    val active by c.controller.active.collectAsStateWithLifecycle(initialValue = null)
-    val exercises by c.catalog.observeExercises().collectAsStateWithLifecycle(initialValue = emptyList())
-    val settings by c.settings.observe().collectAsStateWithLifecycle(initialValue = UserSettings())
+    val active by c.active.collectAsStateWithLifecycle()
+    val exercises by c.exercises.collectAsStateWithLifecycle()
+    val settings by c.userSettings.collectAsStateWithLifecycle()
     val byId = remember(exercises) { exercises.associateBy { it.id } }
 
     var picking by remember { mutableStateOf(false) }

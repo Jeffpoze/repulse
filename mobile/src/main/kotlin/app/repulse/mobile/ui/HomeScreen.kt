@@ -28,7 +28,7 @@ import kotlinx.coroutines.launch
 fun HomeScreen(nav: Navigator) {
     val c = LocalContainer.current
     val scope = rememberCoroutineScope()
-    val active by c.controller.active.collectAsStateWithLifecycle(initialValue = null)
+    val active by c.active.collectAsStateWithLifecycle()
 
     RepulseScaffold(title = "REPULSE", onBack = null) {
         active?.let { s ->

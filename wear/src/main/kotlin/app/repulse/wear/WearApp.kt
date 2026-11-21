@@ -124,7 +124,7 @@ private fun ticker(periodMs: Long): Long {
 private fun HomeScreen(onWorkout: () -> Unit, onHistory: () -> Unit) {
     val c = LocalWear.current
     val scope = rememberCoroutineScope()
-    val active by c.controller.active.collectAsStateWithLifecycle(initialValue = null)
+    val active by c.active.collectAsStateWithLifecycle()
     Screen {
         item { ListHeader { Text("REPULSE") } }
         val s = active
@@ -167,10 +167,10 @@ private fun WorkoutScreen(
 ) {
     val c = LocalWear.current
     val scope = rememberCoroutineScope()
-    val active by c.controller.active.collectAsStateWithLifecycle(initialValue = null)
-    val exercises by c.catalog.observeExercises().collectAsStateWithLifecycle(initialValue = emptyList())
-    val inventory by c.equipment.observeInventory().collectAsStateWithLifecycle(initialValue = RodInventory(emptyList()))
-    val settings by c.settings.observe().collectAsStateWithLifecycle(initialValue = UserSettings())
+    val active by c.active.collectAsStateWithLifecycle()
+    val exercises by c.exercises.collectAsStateWithLifecycle()
+    val inventory by c.inventory.collectAsStateWithLifecycle()
+    val settings by c.userSettings.collectAsStateWithLifecycle()
     var status by remember { mutableStateOf<String?>(null) }
     val focus = remember { FocusRequester() }
     var rotary by remember { mutableFloatStateOf(0f) }
@@ -299,9 +299,9 @@ private fun WorkoutScreen(
 @Composable
 private fun RodScreen(rods: MutableState<List<String>>, onDone: () -> Unit) {
     val c = LocalWear.current
-    val inventory by c.equipment.observeInventory().collectAsStateWithLifecycle(initialValue = RodInventory(emptyList()))
-    val presets by c.equipment.observePresets().collectAsStateWithLifecycle(initialValue = emptyList())
-    val active by c.controller.active.collectAsStateWithLifecycle(initialValue = null)
+    val inventory by c.inventory.collectAsStateWithLifecycle()
+    val presets by c.presets.collectAsStateWithLifecycle()
+    val active by c.active.collectAsStateWithLifecycle()
     var side by rememberSaveable { mutableStateOf(Side.LEFT) }
     var message by remember { mutableStateOf<String?>(null) }
     var pendingMirror by remember { mutableStateOf<MirrorPreview?>(null) }
@@ -384,8 +384,8 @@ private fun RodScreen(rods: MutableState<List<String>>, onDone: () -> Unit) {
 private fun ExercisesScreen(onPicked: () -> Unit, onCatalog: () -> Unit) {
     val c = LocalWear.current
     val scope = rememberCoroutineScope()
-    val active by c.controller.active.collectAsStateWithLifecycle(initialValue = null)
-    val exercises by c.catalog.observeExercises().collectAsStateWithLifecycle(initialValue = emptyList())
+    val active by c.active.collectAsStateWithLifecycle()
+    val exercises by c.exercises.collectAsStateWithLifecycle()
     val byId = exercises.associateBy { it.id }
     val s = active ?: return
     Screen {
@@ -419,8 +419,8 @@ private fun ExercisesScreen(onPicked: () -> Unit, onCatalog: () -> Unit) {
 private fun CatalogScreen(onPicked: () -> Unit) {
     val c = LocalWear.current
     val scope = rememberCoroutineScope()
-    val active by c.controller.active.collectAsStateWithLifecycle(initialValue = null)
-    val exercises by c.catalog.observeExercises().collectAsStateWithLifecycle(initialValue = emptyList())
+    val active by c.active.collectAsStateWithLifecycle()
+    val exercises by c.exercises.collectAsStateWithLifecycle()
     val s = active ?: return
     Screen {
         item { ListHeader { Text("Add exercise") } }
@@ -440,7 +440,7 @@ private fun CatalogScreen(onPicked: () -> Unit) {
 private fun FinishScreen(onDone: () -> Unit, onCancel: () -> Unit) {
     val c = LocalWear.current
     val scope = rememberCoroutineScope()
-    val active by c.controller.active.collectAsStateWithLifecycle(initialValue = null)
+    val active by c.active.collectAsStateWithLifecycle()
     Screen {
         item { ListHeader { Text("Finish workout?") } }
         item { Text("${active?.liveSets?.size ?: 0} sets recorded", textAlign = TextAlign.Center) }
@@ -464,7 +464,7 @@ private fun FinishScreen(onDone: () -> Unit, onCancel: () -> Unit) {
 @Composable
 private fun HistoryScreen() {
     val c = LocalWear.current
-    val rows by c.sessions.observeHistory().collectAsStateWithLifecycle(initialValue = emptyList())
+    val rows by c.history.collectAsStateWithLifecycle()
     Screen {
         item { ListHeader { Text("History") } }
         if (rows.isEmpty()) item { Text("No finished workouts yet", textAlign = TextAlign.Center) }

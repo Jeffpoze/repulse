@@ -36,7 +36,7 @@ import java.time.ZoneId
 @Composable
 fun HistoryScreen(nav: Navigator) {
     val c = LocalContainer.current
-    val rows by c.sessions.observeHistory().collectAsStateWithLifecycle(initialValue = emptyList())
+    val rows by c.history.collectAsStateWithLifecycle()
     RepulseScaffold(title = "History", onBack = { nav.back() }) {
         if (rows.isEmpty()) Hint("Finished workouts appear here.")
         for (row in rows) {
@@ -61,9 +61,9 @@ fun SessionDetailScreen(nav: Navigator, id: SessionId) {
     val snackbar = remember { SnackbarHostState() }
     fun say(msg: String) { scope.launch { snackbar.showSnackbar(msg) } }
     val session by remember(id) { c.sessions.observeSession(id) }.collectAsStateWithLifecycle(initialValue = null)
-    val exercises by c.catalog.observeExercises().collectAsStateWithLifecycle(initialValue = emptyList())
-    val active by c.controller.active.collectAsStateWithLifecycle(initialValue = null)
-    val settings by c.settings.observe().collectAsStateWithLifecycle(initialValue = UserSettings())
+    val exercises by c.exercises.collectAsStateWithLifecycle()
+    val active by c.active.collectAsStateWithLifecycle()
+    val settings by c.userSettings.collectAsStateWithLifecycle()
     val byId = remember(exercises) { exercises.associateBy { it.id } }
     var editing by remember { mutableStateOf<SetEntry?>(null) }
     var deleting by remember { mutableStateOf<SetEntry?>(null) }

@@ -225,7 +225,7 @@ fun RestCard(session: WorkoutSession, onMessage: (String) -> Unit) {
     val c = LocalContainer.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val settings by c.settings.observe().collectAsStateWithLifecycle(initialValue = UserSettings())
+    val settings by c.userSettings.collectAsStateWithLifecycle()
     val rest = session.rest
     val active = session.status == SessionStatus.ACTIVE
     Card(Modifier.fillMaxWidth()) {

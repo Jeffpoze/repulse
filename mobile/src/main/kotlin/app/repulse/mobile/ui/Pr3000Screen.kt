@@ -69,11 +69,11 @@ fun Pr3000Screen(nav: Navigator) {
     val snackbar = remember { SnackbarHostState() }
     fun say(msg: String) { scope.launch { snackbar.showSnackbar(msg) } }
 
-    val active by c.controller.active.collectAsStateWithLifecycle(initialValue = null)
-    val exercises by c.catalog.observeExercises().collectAsStateWithLifecycle(initialValue = emptyList())
-    val inventory by c.equipment.observeInventory().collectAsStateWithLifecycle(initialValue = RodInventory(emptyList()))
-    val presets by c.equipment.observePresets().collectAsStateWithLifecycle(initialValue = emptyList())
-    val settings by c.settings.observe().collectAsStateWithLifecycle(initialValue = UserSettings())
+    val active by c.active.collectAsStateWithLifecycle()
+    val exercises by c.exercises.collectAsStateWithLifecycle()
+    val inventory by c.inventory.collectAsStateWithLifecycle()
+    val presets by c.presets.collectAsStateWithLifecycle()
+    val settings by c.userSettings.collectAsStateWithLifecycle()
 
     var exerciseKey by rememberSaveable { mutableStateOf<String?>(null) }
     var stationKey by rememberSaveable { mutableStateOf<String?>(null) }

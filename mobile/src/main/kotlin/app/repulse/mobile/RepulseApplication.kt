@@ -9,7 +9,17 @@ import app.repulse.core.database.RoomEquipmentRepository
 import app.repulse.core.database.RoomSessionRepository
 import app.repulse.core.database.RoomSettingsRepository
 import app.repulse.core.database.Seeder
+import app.repulse.core.model.Exercise
+import app.repulse.core.model.RodInventory
+import app.repulse.core.model.RodPreset
+import app.repulse.core.model.Routine
+import app.repulse.core.model.WorkoutSession
+import app.repulse.core.workout.HistoryRow
+import app.repulse.core.workout.UserSettings
 import app.repulse.core.workout.WorkoutController
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -25,6 +35,15 @@ class AppContainer(context: Context) {
     val settings = RoomSettingsRepository(database)
     val controller = WorkoutController(sessions, catalog, clock)
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    // Shared, app-lifetime streams so screens never re-subscribe on recomposition.
+    val active: StateFlow<WorkoutSession?> = controller.active.stateIn(scope, SharingStarted.Eagerly, null)
+    val exercises: StateFlow<List<Exercise>> = catalog.observeExercises().stateIn(scope, SharingStarted.Eagerly, emptyList())
+    val routines: StateFlow<List<Routine>> = catalog.observeRoutines().stateIn(scope, SharingStarted.Eagerly, emptyList())
+    val inventory: StateFlow<RodInventory> = equipment.observeInventory().stateIn(scope, SharingStarted.Eagerly, RodInventory(emptyList()))
+    val presets: StateFlow<List<RodPreset>> = equipment.observePresets().stateIn(scope, SharingStarted.Eagerly, emptyList())
+    val userSettings: StateFlow<UserSettings> = settings.observe().stateIn(scope, SharingStarted.Eagerly, UserSettings())
+    val history: StateFlow<List<HistoryRow>> = sessions.observeHistory().stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     init {
         scope.launch { Seeder.ensureSeeded(database) }

@@ -56,9 +56,9 @@ fun EquipmentScreen(nav: Navigator) {
     val c = LocalContainer.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
-    val inventory by c.equipment.observeInventory().collectAsStateWithLifecycle(initialValue = RodInventory(emptyList()))
-    val presets by c.equipment.observePresets().collectAsStateWithLifecycle(initialValue = emptyList())
-    val settings by c.settings.observe().collectAsStateWithLifecycle(initialValue = UserSettings())
+    val inventory by c.inventory.collectAsStateWithLifecycle()
+    val presets by c.presets.collectAsStateWithLifecycle()
+    val settings by c.userSettings.collectAsStateWithLifecycle()
     var newSide by rememberSaveable { mutableStateOf(Side.LEFT) }
     var newLb by rememberSaveable { mutableStateOf("") }
     var restText by rememberSaveable { mutableStateOf("") }
@@ -147,8 +147,8 @@ fun EquipmentScreen(nav: Navigator) {
 fun RoutinesScreen(nav: Navigator) {
     val c = LocalContainer.current
     val scope = rememberCoroutineScope()
-    val routines by c.catalog.observeRoutines().collectAsStateWithLifecycle(initialValue = emptyList())
-    val active by c.controller.active.collectAsStateWithLifecycle(initialValue = null)
+    val routines by c.routines.collectAsStateWithLifecycle()
+    val active by c.active.collectAsStateWithLifecycle()
     RepulseScaffold(title = "Routines", onBack = { nav.back() }) {
         for (r in routines) {
             Card(Modifier.fillMaxWidth()) {
@@ -177,7 +177,7 @@ fun RoutineEditScreen(nav: Navigator, id: RoutineId?) {
     val c = LocalContainer.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
-    val exercises by c.catalog.observeExercises().collectAsStateWithLifecycle(initialValue = emptyList())
+    val exercises by c.exercises.collectAsStateWithLifecycle()
     val byId = remember(exercises) { exercises.associateBy { it.id } }
     var name by rememberSaveable { mutableStateOf("") }
     var entries by remember { mutableStateOf(listOf<RoutineEntry>()) }
@@ -259,7 +259,7 @@ private fun OptionalIntField(label: String, value: Int?, modifier: Modifier, onC
 fun CatalogScreen(nav: Navigator) {
     val c = LocalContainer.current
     val scope = rememberCoroutineScope()
-    val exercises by c.catalog.observeExercises().collectAsStateWithLifecycle(initialValue = emptyList())
+    val exercises by c.exercises.collectAsStateWithLifecycle()
     var creating by remember { mutableStateOf(false) }
     var archiving by remember { mutableStateOf<Exercise?>(null) }
     RepulseScaffold(title = "Exercises", onBack = { nav.back() }) {
