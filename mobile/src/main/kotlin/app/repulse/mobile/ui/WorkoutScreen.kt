@@ -40,6 +40,7 @@ import app.repulse.core.model.SessionStatus
 import app.repulse.core.model.SetEntry
 import app.repulse.core.model.SetId
 import app.repulse.core.model.formatDuration
+import app.repulse.core.model.formatNumber
 import app.repulse.core.workout.ActiveTime
 import app.repulse.core.workout.UserSettings
 import app.repulse.core.workout.WorkoutCommand
@@ -73,13 +74,33 @@ fun WorkoutScreen(nav: Navigator) {
 
         rememberTicker(1000)
         val paused = s.status == SessionStatus.PAUSED
-        Text(
-            (if (paused) "Paused" else "Active") + " · ${formatDuration(ActiveTime.elapsedMs(s.clock, c.clock) / 1000)} · ${s.liveSets.size} sets",
-            style = MaterialTheme.typography.titleMedium,
-        )
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { send(if (paused) WorkoutCommand.Resume else WorkoutCommand.Pause) }) { Text(if (paused) "Resume" else "Pause") }
-            Button(onClick = { confirmFinish = true }) { Text("Finish workout") }
+        val currentKind = s.currentExerciseId?.let { byId[it]?.kind }
+        val elapsed = ActiveTime.elapsedMs(s.clock, c.clock) / 1_000
+        Panel(highlight = !paused) {
+            Eyebrow(if (paused) "Paused" else "Active time", accent = !paused)
+            Text(formatDuration(elapsed), style = MaterialTheme.typography.displayMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                if (currentKind == ExerciseKind.CARDIO) {
+                    val logged = s.liveSets.filter { it.exerciseId == s.currentExerciseId }
+                    val km = logged.sumOf { it.measurement.distance?.inMeters() ?: 0.0 } / 1_000
+                    val timed = logged.filter { it.measurement.distance != null }.sumOf { it.measurement.durationSec ?: 0 }
+                    val pace = if (km > 0 && timed > 0) formatDuration((timed / km).toLong()) else "—"
+                    StatTile(if (km > 0) formatNumber(km) else "—", "km", "Logged distance", Modifier.weight(1f))
+                    StatTile(pace, "/km", "Average pace", Modifier.weight(1f))
+                } else {
+                    StatTile(s.liveSets.size.toString(), null, "Sets", Modifier.weight(1f))
+                    StatTile(s.liveSets.sumOf { it.measurement.reps ?: 0 }.toString(), null, "Logged reps", Modifier.weight(1f))
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(
+                    onClick = { send(if (paused) WorkoutCommand.Resume else WorkoutCommand.Pause) },
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                ) { Text(if (paused) "Resume" else "Pause") }
+                Button(onClick = { confirmFinish = true }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                    Text("Finish")
+                }
+            }
         }
 
         SectionTitle("Exercises")
@@ -137,7 +158,7 @@ fun WorkoutScreen(nav: Navigator) {
                             val m = form.toMeasurement(e.kind, null)
                             val err = c.controller.dispatch(s.id, WorkoutCommand.AddSet(SetId(c.controller.newSetId()), e.id, m)).errorText()
                             if (err != null) say(err) else {
-                                if (settings.autoStartRest) c.controller.dispatch(s.id, WorkoutCommand.StartRest(s.restSecFor(e.id, settings.defaultRestSec)))
+                                if (settings.autoStartRest && e.kind != ExerciseKind.CARDIO) c.controller.dispatch(s.id, WorkoutCommand.StartRest(s.restSecFor(e.id, settings.defaultRestSec)))
                             }
                         }
                     },

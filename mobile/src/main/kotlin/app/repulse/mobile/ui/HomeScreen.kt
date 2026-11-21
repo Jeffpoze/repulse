@@ -71,6 +71,10 @@ fun HomeScreen(nav: Navigator) {
                     }
                 }
 
+                Button(onClick = { nav.go(Routes.WORKOUT_CHOICES) }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                    Text("Choose a workout")
+                }
+
                 // Live workout.
                 active?.let { s ->
                     Panel(highlight = true, onClick = { nav.go(Routes.WORKOUT) }) {

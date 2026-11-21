@@ -1,6 +1,17 @@
 package app.repulse.mobile.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -24,11 +35,17 @@ internal fun WorkoutChoices(nav: Navigator) {
     val scope = rememberCoroutineScope()
     val active by c.active.collectAsStateWithLifecycle()
 
-    fun start(title: String, id: ExerciseId) {
-        scope.launch {
-            c.controller.start(title, null, listOf(id))
-            nav.go(Routes.WORKOUT)
+    var pending by remember { mutableStateOf<Pair<String, ExerciseId>?>(null) }
+    var seconds by remember { mutableStateOf(3) }
+    LaunchedEffect(pending) {
+        val (title, id) = pending ?: return@LaunchedEffect
+        for (remaining in 3 downTo 1) {
+            seconds = remaining
+            delay(1_000)
         }
+        if (c.active.value == null) c.controller.start(title, null, listOf(id))
+        pending = null
+        nav.replace(Routes.WORKOUT)
     }
 
     RepulseScaffold(title = "Choose a workout", onBack = { nav.back() }) {
@@ -41,13 +58,19 @@ internal fun WorkoutChoices(nav: Navigator) {
             }
         }
         WorkoutChoice("Outdoor walk", "Log time and distance", active == null) {
-            start("Outdoor walk", ExerciseId("ex.cardio.walk"))
+            pending = "Outdoor walk" to ExerciseId("ex.cardio.walk")
+        }
+        WorkoutChoice("Outdoor run", "Log time and distance", active == null) {
+            pending = "Outdoor run" to ExerciseId("ex.cardio.run")
+        }
+        WorkoutChoice("Outdoor cycle", "Log time and distance", active == null) {
+            pending = "Outdoor cycle" to ExerciseId("ex.cardio.cycle")
         }
         WorkoutChoice("Push-ups", "Log regular floor push-up sets", active == null) {
-            start("Push-ups", Seed.Ids.PUSH_UP)
+            pending = "Push-ups" to Seed.Ids.PUSH_UP
         }
         WorkoutChoice("Wall push-ups", "Log wall push-up sets", active == null) {
-            start("Wall push-ups", Seed.Ids.WALL_PUSH_UP)
+            pending = "Wall push-ups" to Seed.Ids.WALL_PUSH_UP
         }
         WorkoutChoice("Bowflex PR3000", "Choose an exercise on the interactive machine", true) {
             nav.go(Routes.PR3000)
@@ -66,17 +89,36 @@ internal fun WorkoutChoices(nav: Navigator) {
             ) { Text("Custom workout") }
         }
     }
+    pending?.let { (title, _) ->
+        AlertDialog(
+            onDismissRequest = { pending = null },
+            title = { Text(title) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Starting in $seconds", style = MaterialTheme.typography.headlineMedium)
+                    LinearProgressIndicator(progress = { seconds / 3f }, modifier = Modifier.fillMaxWidth())
+                }
+            },
+            confirmButton = { TextButton(onClick = { pending = null }) { Text("Cancel") } },
+        )
+    }
 }
 
 @Composable
 private fun WorkoutChoice(title: String, description: String, enabled: Boolean, onClick: () -> Unit) {
     Panel {
-        Text(title, style = MaterialTheme.typography.titleLarge)
-        Hint(description)
-        Button(
-            enabled = enabled,
-            onClick = onClick,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-        ) { Text("Start $title") }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(title, style = MaterialTheme.typography.titleLarge)
+                Hint(description)
+            }
+            Button(enabled = enabled, onClick = onClick, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(if (title == "Bowflex PR3000") "Open" else "Start")
+            }
+        }
     }
 }
