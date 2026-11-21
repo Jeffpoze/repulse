@@ -52,7 +52,9 @@ jobs:
         uses: reactivecircus/android-emulator-runner@b530d96654c385303d652368551fb075bc2f0b6b # v2.35.0
         with:
           api-level: ${{ matrix.api }}
-          target: google_apis
+          # Automated Test Device images boot faster and more reliably on hosted runners.
+          target: aosp_atd
+          channel: canary
           arch: x86_64
           cores: 4
           ram-size: 4096M
@@ -111,7 +113,8 @@ jobs:
           arch: x86_64
           cores: 4
           ram-size: 4096M
-          disable-animations: true
+          # Animations stay on: Wear swipe-dismiss navigation only settles its back stack after its transition runs.
+          disable-animations: false
           emulator-boot-timeout: 1200
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: ./gradlew --no-daemon :wear:connectedDebugAndroidTest
