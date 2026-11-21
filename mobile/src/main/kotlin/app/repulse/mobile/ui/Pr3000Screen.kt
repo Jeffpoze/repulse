@@ -251,10 +251,15 @@ fun Pr3000Screen(nav: Navigator) {
 
         // Current exercise and set entry.
         if (exercise != null) {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Panel(highlight = true) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Eyebrow(kindLabel(exercise), accent = true)
                     Text(exercise.name, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
-                    Text(kindLabel(exercise))
+                    TagRow(app.repulse.core.model.Muscles.of(exercise.id).map { it.title }, accent = true)
+                    active?.let { s ->
+                        val done = s.setsFor(exercise.id)
+                        if (done.isNotEmpty()) Text("${done.size} sets this workout", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     if (exercise.id == Seed.Ids.FLOOR_SEATED_ROW) {
                         Text("Position: seated on the floor", style = MaterialTheme.typography.labelLarge)
                     }

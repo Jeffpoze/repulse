@@ -41,6 +41,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.repulse.core.model.Distance
 import app.repulse.core.model.DistanceUnit
@@ -246,15 +247,23 @@ fun RestCard(session: WorkoutSession, onMessage: (String) -> Unit) {
                     }
                 }
                 val done = remaining == 0L
-                Text(
-                    if (done) "Rest done" else "Rest: ${formatDuration((remaining + 999) / 1000)}",
-                    style = MaterialTheme.typography.headlineSmall,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                )
-                LinearProgressIndicator(
-                    progress = { if (rest.durationSec == 0) 1f else 1f - remaining / (rest.durationSec * 1000f) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    ProgressRing(
+                        fraction = if (rest.durationSec == 0) 0f else remaining / (rest.durationSec * 1000f),
+                        size = 112.dp,
+                    ) {
+                        Text(
+                            if (done) "GO" else formatDuration((remaining + 999) / 1000),
+                            style = NumberStyle.copy(fontSize = 26.sp),
+                            color = if (done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        )
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Eyebrow(if (done) "Rest done" else "Resting", accent = done)
+                        Text(if (done) "Next set when ready" else "of ${formatDuration(rest.durationSec.toLong())}", style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (!done) OutlinedButton(enabled = active, onClick = { scope.launch { c.controller.dispatch(session.id, WorkoutCommand.ExtendRest(30)) } }) { Text("+30 s") }
                     OutlinedButton(onClick = { scope.launch { c.controller.dispatch(session.id, WorkoutCommand.CancelRest) } }) { Text(if (done) "Dismiss" else "Skip rest") }

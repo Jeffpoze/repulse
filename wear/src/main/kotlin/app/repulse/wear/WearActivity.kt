@@ -16,13 +16,17 @@ class WearActivity : ComponentActivity() {
             CompositionLocalProvider(LocalWear provides container) {
                 MaterialTheme(
                     colors = Colors(
-                        primary = Color(0xFFB8F43A),
-                        primaryVariant = Color(0xFF8EE33A),
-                        onPrimary = Color(0xFF0B2000),
-                        secondary = Color(0xFF9FD86A),
-                        onSecondary = Color(0xFF0B2000),
-                        surface = Color(0xFF16301F),
-                        onSurface = Color(0xFFE4EDDC),
+                        primary = Color(0xFF55E6B1),
+                        primaryVariant = Color(0xFF2FBF8C),
+                        onPrimary = Color(0xFF032A1C),
+                        secondary = Color(0xFF9DB0BF),
+                        onSecondary = Color(0xFF121416),
+                        background = Color(0xFF000000),
+                        onBackground = Color(0xFFF2F4F5),
+                        surface = Color(0xFF202428),
+                        onSurface = Color(0xFFF2F4F5),
+                        onSurfaceVariant = Color(0xFFA3ABB2),
+                        error = Color(0xFFFF777A),
                     ),
                 ) { WearApp() }
             }

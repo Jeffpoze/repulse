@@ -57,6 +57,8 @@ interface SessionRepository {
     suspend fun save(session: WorkoutSession, appended: List<SetEntry>)
     suspend fun revisions(setId: SetId): List<SetEntry>
     suspend fun lastRodLoad(exerciseId: ExerciseId): RodLoad?
+    /** Finished sessions that started at or after [since], newest first. */
+    suspend fun finishedSince(since: Instant): List<WorkoutSession>
 }
 
 data class UserSettings(

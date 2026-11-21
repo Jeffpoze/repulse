@@ -17,7 +17,14 @@ import app.repulse.core.model.WorkoutSession
 import app.repulse.core.workout.HistoryRow
 import app.repulse.core.workout.UserSettings
 import app.repulse.core.workout.WorkoutController
+import app.repulse.core.workout.Insights
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.mapLatest
+import java.time.Duration
+import java.time.Instant
+import java.time.ZoneId
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.CoroutineScope
@@ -44,6 +51,15 @@ class AppContainer(context: Context) {
     val presets: StateFlow<List<RodPreset>> = equipment.observePresets().stateIn(scope, SharingStarted.Eagerly, emptyList())
     val userSettings: StateFlow<UserSettings> = settings.observe().stateIn(scope, SharingStarted.Eagerly, UserSettings())
     val history: StateFlow<List<HistoryRow>> = sessions.observeHistory().stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    /** Home-screen stats, recomputed from the last ~13 months whenever history or the catalog changes. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val insights: StateFlow<Insights?> = combine(history, exercises) { _, list -> list }
+        .mapLatest { list ->
+            val now = Instant.now()
+            Insights.compute(sessions.finishedSince(now.minus(Duration.ofDays(400))), list.associateBy { it.id }, now, ZoneId.systemDefault())
+        }
+        .stateIn(scope, SharingStarted.Eagerly, null)
 
     init {
         scope.launch { Seeder.ensureSeeded(database) }
