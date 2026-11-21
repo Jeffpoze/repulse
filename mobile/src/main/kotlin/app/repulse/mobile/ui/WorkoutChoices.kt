@@ -2,9 +2,11 @@ package app.repulse.mobile.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
@@ -49,6 +51,7 @@ internal fun WorkoutChoices(nav: Navigator) {
     }
 
     RepulseScaffold(title = "Choose a workout", onBack = { nav.back() }) {
+        WalkDetectionSettings()
         active?.let { workout ->
             Panel(highlight = true) {
                 Text(workout.title, style = MaterialTheme.typography.titleLarge)
@@ -57,13 +60,13 @@ internal fun WorkoutChoices(nav: Navigator) {
                 }
             }
         }
-        WorkoutChoice("Outdoor walk", "Log time and distance", active == null) {
+        WorkoutChoice("Outdoor walk", "GPS distance and pace", active == null) {
             pending = "Outdoor walk" to ExerciseId("ex.cardio.walk")
         }
-        WorkoutChoice("Outdoor run", "Log time and distance", active == null) {
+        WorkoutChoice("Outdoor run", "GPS distance and pace", active == null) {
             pending = "Outdoor run" to ExerciseId("ex.cardio.run")
         }
-        WorkoutChoice("Outdoor cycle", "Log time and distance", active == null) {
+        WorkoutChoice("Outdoor cycle", "GPS distance and pace", active == null) {
             pending = "Outdoor cycle" to ExerciseId("ex.cardio.cycle")
         }
         WorkoutChoice("Push-ups", "Log regular floor push-up sets", active == null) {
@@ -95,8 +98,10 @@ internal fun WorkoutChoices(nav: Navigator) {
             title = { Text(title) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Starting in $seconds", style = MaterialTheme.typography.headlineMedium)
-                    LinearProgressIndicator(progress = { seconds / 3f }, modifier = Modifier.fillMaxWidth())
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(progress = { seconds / 3f }, modifier = Modifier.size(104.dp), strokeWidth = 6.dp)
+                        Text(seconds.toString(), style = MaterialTheme.typography.displayMedium)
+                    }
                 }
             },
             confirmButton = { TextButton(onClick = { pending = null }) { Text("Cancel") } },

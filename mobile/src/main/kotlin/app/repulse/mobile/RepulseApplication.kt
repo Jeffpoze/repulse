@@ -1,6 +1,8 @@
 package app.repulse.mobile
 
 import android.app.Application
+import app.repulse.core.activity.CardioHost
+import app.repulse.core.activity.CardioTracking
 import android.content.Context
 import app.repulse.core.database.AndroidWorkoutClock
 import app.repulse.core.database.RepulseDatabase
@@ -55,6 +57,7 @@ class AppContainer(context: Context) {
 
     // Shared, app-lifetime streams so screens never re-subscribe on recomposition.
     val active: StateFlow<WorkoutSession?> = controller.active.stateIn(scope, SharingStarted.Eagerly, null)
+    val cardio = CardioTracking(appContext, active, controller, clock)
     val exercises: StateFlow<List<Exercise>> = catalog.observeExercises().stateIn(scope, SharingStarted.Eagerly, emptyList())
     val routines: StateFlow<List<Routine>> = catalog.observeRoutines().stateIn(scope, SharingStarted.Eagerly, emptyList())
     val inventory: StateFlow<RodInventory> = equipment.observeInventory().stateIn(scope, SharingStarted.Eagerly, RodInventory(emptyList()))
@@ -82,7 +85,8 @@ class AppContainer(context: Context) {
     }
 }
 
-class RepulseApplication : Application() {
+class RepulseApplication : Application(), CardioHost {
+    override val cardioTracking: CardioTracking get() = container.cardio
     lateinit var container: AppContainer
         private set
 

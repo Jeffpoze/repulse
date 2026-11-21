@@ -1,6 +1,8 @@
 package app.repulse.wear
 
 import android.app.Application
+import app.repulse.core.activity.CardioHost
+import app.repulse.core.activity.CardioTracking
 import android.content.Context
 import android.os.VibrationEffect
 import android.os.VibratorManager
@@ -44,6 +46,7 @@ class WearContainer(context: Context) {
 
     // Shared, app-lifetime streams so screens never re-subscribe on recomposition.
     val active: StateFlow<WorkoutSession?> = controller.active.stateIn(scope, SharingStarted.Eagerly, null)
+    val cardio = CardioTracking(context.applicationContext, active, controller, clock)
     val exercises: StateFlow<List<Exercise>> = catalog.observeExercises().stateIn(scope, SharingStarted.Eagerly, emptyList())
     val routines: StateFlow<List<Routine>> = catalog.observeRoutines().stateIn(scope, SharingStarted.Eagerly, emptyList())
     val inventory: StateFlow<RodInventory> = equipment.observeInventory().stateIn(scope, SharingStarted.Eagerly, RodInventory(emptyList()))
@@ -74,7 +77,8 @@ class WearContainer(context: Context) {
     }
 }
 
-class WearApplication : Application() {
+class WearApplication : Application(), CardioHost {
+    override val cardioTracking: CardioTracking get() = container.cardio
     lateinit var container: WearContainer
         private set
 

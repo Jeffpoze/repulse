@@ -1,6 +1,10 @@
 package app.repulse.wear
 
 import android.Manifest
+import app.repulse.core.activity.CardioTracking
+import app.repulse.core.activity.OutdoorActivity
+import app.repulse.core.activity.WalkPrompts
+import app.repulse.core.activity.walkingCalories
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.produceState
@@ -106,7 +110,12 @@ fun WearApp() {
     }
     val askForHeartRate = { permissions.launch(arrayOf(heartRatePermission(), Manifest.permission.POST_NOTIFICATIONS)) }
     // Whenever a workout is open (including after the process was recreated), keep the service up.
-    LaunchedEffect(active?.id) { if (active != null) WorkoutService.ensureRunning(context) }
+    LaunchedEffect(active?.id) {
+        if (active != null) {
+            WorkoutService.ensureRunning(context)
+            c.cardio.ensureRunning()
+        }
+    }
     // A workout started from the phone opens here.
     LaunchedEffect(Unit) {
         c.sync.remoteStarts.collect {
@@ -165,6 +174,10 @@ private fun HomeScreen(onWorkout: () -> Unit, onHistory: () -> Unit, onSync: () 
     val c = LocalWear.current
     val scope = rememberCoroutineScope()
     val active by c.active.collectAsStateWithLifecycle()
+    val prompts = c.cardio.walkPrompts
+    val enabled by prompts.enabled.collectAsStateWithLifecycle()
+    val promptStatus by prompts.status.collectAsStateWithLifecycle()
+    val detectPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { prompts.enable() }
     Screen {
         item { ListHeader { Text("REPULSE") } }
         val s = active
@@ -176,6 +189,19 @@ private fun HomeScreen(onWorkout: () -> Unit, onHistory: () -> Unit, onSync: () 
                 )
             }
         } else {
+            item {
+                Chip(
+                    onClick = {
+                        scope.launch {
+                            val walk = OutdoorActivity.WALK
+                            c.controller.start(walk.title, null, listOf(walk.exerciseId))
+                            onWorkout()
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Outdoor walk") },
+                )
+            }
             item {
                 Chip(
                     onClick = { scope.launch { c.controller.startRoutine(Seed.Ids.PR3000_ROUTINE); onWorkout() } },
@@ -192,6 +218,11 @@ private fun HomeScreen(onWorkout: () -> Unit, onHistory: () -> Unit, onSync: () 
             }
         }
         item { Chip(onClick = onHistory, modifier = Modifier.fillMaxWidth(), colors = ChipDefaults.secondaryChipColors(), label = { Text("History") }) }
+        item {
+            Chip(onClick = { if (enabled) prompts.disable() else detectPermission.launch(WalkPrompts.permissions()) },
+                modifier = Modifier.fillMaxWidth(), label = { Text(if (enabled) "Walk reminders on" else "Enable walk reminders") })
+        }
+        promptStatus?.let { item { Text(it, textAlign = TextAlign.Center) } }
         syncChip(syncStatus, onSync)
         item { Text("Works offline. Syncs with your phone on home Wi-Fi.", style = MaterialTheme.typography.caption3, textAlign = TextAlign.Center) }
     }
@@ -263,6 +294,7 @@ private fun WorkoutScreen(
                 .focusRequester(focus)
                 .focusable(),
         ) {
+            if (OutdoorActivity.of(s) != null) item { WatchCardioMetrics(s) }
             item { HeartRateItem(onEnableHeartRate) }
             item {
                 Text(
@@ -499,7 +531,7 @@ private fun FinishScreen(onDone: () -> Unit, onCancel: () -> Unit) {
                     val s = active
                     scope.launch {
                         // Repeated finishes are no-ops in the engine, so a double tap is harmless.
-                        if (s != null) c.controller.dispatch(s.id, WorkoutCommand.Finish)
+                        if (s != null) c.cardio.finish(s)
                         c.sync.syncSoon()
                         onDone()
                     }
@@ -588,4 +620,45 @@ private fun watchProgressLabel(s: app.repulse.core.model.WorkoutSession): String
         else -> "Set ${p.next} of ${p.target}"
     }
     return listOfNotNull(sets, se.targetReps?.let { "$it reps" }, "tap to change").joinToString(" · ")
+}
+
+@Composable
+private fun WatchCardioMetrics(session: app.repulse.core.model.WorkoutSession) {
+    val c = LocalWear.current
+    val context = LocalContext.current
+    val reading by c.cardio.reading.collectAsStateWithLifecycle()
+    val weight by c.cardio.weight.collectAsStateWithLifecycle()
+    var weightDraft by rememberSaveable { mutableStateOf<Int?>(null) }
+    var precise by remember { mutableStateOf(CardioTracking.hasPreciseLocation(context)) }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        precise = CardioTracking.hasPreciseLocation(context)
+        if (precise) c.cardio.ensureRunning()
+    }
+    ticker(1_000)
+    val meters = reading?.takeIf { it.sessionId == session.id }?.meters ?: c.cardio.meters(session.id)
+    val elapsed = ActiveTime.elapsedMs(session.clock, c.clock) / 1_000
+    val calories = walkingCalories(weight, elapsed, meters)
+    androidx.compose.foundation.layout.Column(
+        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(if (meters > 0) "${(meters / 10).toInt() / 100.0} km" else "— km", style = MaterialTheme.typography.title1)
+        Text(if (meters >= 10 && elapsed > 0) "${formatDuration((elapsed * 1000 / meters).toLong())} /km" else "— /km")
+        Text(calories?.let { "~${it.active} active · ${it.total} total kcal" } ?: "Calories —", style = MaterialTheme.typography.caption2)
+        if (!precise) {
+            Chip(onClick = { permission.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)) },
+                modifier = Modifier.fillMaxWidth(), label = { Text("Enable GPS") })
+        }
+        val draft = weightDraft
+        if (draft == null) {
+            Chip(onClick = { weightDraft = weight?.toInt() ?: 70 }, modifier = Modifier.fillMaxWidth(),
+                label = { Text(if (weight == null) "Set weight (kg)" else "Edit weight (kg)") })
+        } else {
+            Text("$draft kg")
+            Chip(onClick = { weightDraft = (draft - 1).coerceAtLeast(25) }, modifier = Modifier.fillMaxWidth(), label = { Text("−1 kg") })
+            Chip(onClick = { weightDraft = (draft + 1).coerceAtMost(350) }, modifier = Modifier.fillMaxWidth(), label = { Text("+1 kg") })
+            Chip(onClick = { c.cardio.setWeight(draft.toDouble()); weightDraft = null }, modifier = Modifier.fillMaxWidth(), label = { Text("Save weight") })
+            Chip(onClick = { weightDraft = null }, modifier = Modifier.fillMaxWidth(), label = { Text("Cancel") })
+        }
+    }
 }

@@ -112,6 +112,21 @@ fun SessionDetailScreen(nav: Navigator, id: SessionId) {
             Hint("From the watch (${h.count} readings).")
         }
 
+        app.repulse.core.activity.OutdoorActivity.of(s)?.let { type ->
+            val segments = s.setsFor(type.exerciseId)
+            val meters = segments.sumOf { it.measurement.distance?.inMeters() ?: 0.0 }
+            if (meters > 0) {
+                val duration = segments.filter { it.measurement.distance != null }.sumOf { it.measurement.durationSec ?: 0 }
+                Panel {
+                    Eyebrow("Outdoor summary", accent = true)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        StatTile(formatNumber(meters / 1000), "km", "Distance", Modifier.weight(1f))
+                        StatTile(if (duration > 0) formatDuration((duration * 1000.0 / meters).toLong()) else "—", "/km", "Average pace", Modifier.weight(1f))
+                    }
+                    segments.mapNotNull { it.note }.firstOrNull { it.startsWith("Estimated calories:") }?.let { Hint(it) }
+                }
+            }
+        }
         val grouped = s.liveSets.groupBy { it.exerciseId }
         for ((exerciseId, sets) in grouped) {
             SectionTitle(byId[exerciseId]?.name ?: exerciseId.value)

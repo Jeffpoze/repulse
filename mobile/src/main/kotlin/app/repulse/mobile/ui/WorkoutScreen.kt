@@ -21,6 +21,8 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import app.repulse.core.activity.OutdoorActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,6 +58,8 @@ fun WorkoutScreen(nav: Navigator) {
     val active by c.active.collectAsStateWithLifecycle()
     val exercises by c.exercises.collectAsStateWithLifecycle()
     val settings by c.userSettings.collectAsStateWithLifecycle()
+    val outdoor = OutdoorActivity.of(active)
+    LaunchedEffect(active?.id, outdoor) { if (outdoor != null) c.cardio.ensureRunning() }
     val byId = remember(exercises) { exercises.associateBy { it.id } }
 
     var picking by remember { mutableStateOf(false) }
@@ -76,7 +80,9 @@ fun WorkoutScreen(nav: Navigator) {
         val paused = s.status == SessionStatus.PAUSED
         val currentKind = s.currentExerciseId?.let { byId[it]?.kind }
         val elapsed = ActiveTime.elapsedMs(s.clock, c.clock) / 1_000
-        Panel(highlight = !paused) {
+        if (outdoor != null) {
+            CardioDashboard(outdoor, s, elapsed, paused, { send(if (paused) WorkoutCommand.Resume else WorkoutCommand.Pause) }, { confirmFinish = true })
+        } else Panel(highlight = !paused) {
             Eyebrow(if (paused) "Paused" else "Active time", accent = !paused)
             Text(formatDuration(elapsed), style = MaterialTheme.typography.displayMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -174,11 +180,11 @@ fun WorkoutScreen(nav: Navigator) {
         if (confirmFinish) {
             ConfirmDialog(
                 "Finish workout?",
-                "${s.liveSets.size} sets recorded. You can still correct sets in History.",
+                if (outdoor != null) "Save this outdoor workout to History?" else "${s.liveSets.size} sets recorded. You can still correct sets in History.",
                 "Finish",
                 onConfirm = {
                     scope.launch {
-                        c.controller.dispatch(s.id, WorkoutCommand.Finish)
+                        c.cardio.finish(s)
                         nav.home()
                         nav.go(Routes.session(s.id))
                     }
