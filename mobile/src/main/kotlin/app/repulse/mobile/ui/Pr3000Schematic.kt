@@ -1,6 +1,11 @@
 package app.repulse.mobile.ui
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -50,8 +55,13 @@ fun Pr3000Schematic(
     onRods: (() -> Unit)?,
     modifier: Modifier = Modifier,
     floorSeated: Boolean = false,
+    moving: Boolean = false,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val phase = if (moving) rememberInfiniteTransition(label = "Workout tempo").animateFloat(
+        initialValue = 0f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1800), RepeatMode.Reverse), label = "Machine phase",
+    ) else null
     val currentOnSelect by rememberUpdatedState(onSelect)
     val currentOnRods by rememberUpdatedState(onRods)
     val stationColors = Pr3000Station.entries.map { station ->
@@ -75,6 +85,8 @@ fun Pr3000Schematic(
                 }
             },
         ) {
+            val travel = phase?.value ?: 0f
+            val rodFlex = travel * .045f
             fun p(x: Float, y: Float) = Offset(x * size.width, y * size.height)
 
             fun beam(from: Offset, to: Offset, color: Color, width: Float) {
@@ -122,7 +134,7 @@ fun Pr3000Schematic(
             repeat(9) { index ->
                 val cap = p(.23f + index * .021f, .34f - (4 - kotlin.math.abs(4 - index)) * .009f)
                 val foot = p(.32f + index * .008f, .77f)
-                val bend = p(.28f + index * .012f, .57f)
+                val bend = p(.28f + index * .012f + rodFlex, .57f)
                 val rod = Path().apply {
                     moveTo(foot.x, foot.y)
                     quadraticBezierTo(bend.x, bend.y, cap.x, cap.y)
@@ -135,7 +147,8 @@ fun Pr3000Schematic(
             beam(p(.37f, .058f), p(.66f, .070f), upper, 8f)
             beam(p(.66f, .070f), p(.71f, .094f), upper, 8f)
             beam(p(.32f, .125f), p(.48f, .129f), dark, 5f)
-            for ((wheel, grip) in listOf(p(.39f, .11f) to p(.37f, .22f), p(.67f, .13f) to p(.72f, .23f))) {
+            for ((wheel, restingGrip) in listOf(p(.39f, .11f) to p(.37f, .22f), p(.67f, .13f) to p(.72f, .23f))) {
+                val grip = restingGrip + p(0f, if (selected == Pr3000Station.UPPER_PULLEYS) travel * .15f else 0f)
                 drawCircle(upper, 7.dp.toPx(), wheel)
                 drawCircle(scheme.surfaceContainer, 2.dp.toPx(), wheel)
                 drawLine(trim, wheel, grip, 1.dp.toPx())
@@ -144,7 +157,9 @@ fun Pr3000Schematic(
 
             beam(p(.27f, .43f), p(.69f, .40f), chest, 7f)
             drawCircle(chest, 6.dp.toPx(), p(.65f, .45f))
-            drawLine(trim, p(.65f, .45f), p(.68f, .57f), 1.dp.toPx())
+            val chestGrip = p(.68f + if (selected == Pr3000Station.CHEST) travel * .12f else 0f, .57f)
+            drawLine(trim, p(.65f, .45f), chestGrip, 1.dp.toPx())
+            beam(chestGrip, chestGrip + p(.032f, 0f), chest, 3f)
             beam(p(.36f, .43f), p(.31f, .81f), dark, 7f)
             beam(p(.45f, .57f), p(.63f, .85f), dark, 10f)
             pad(p(.44f, .38f), p(.52f, .38f), p(.62f, .59f), p(.50f, .61f), seat)
@@ -155,11 +170,16 @@ fun Pr3000Schematic(
                 drawCircle(scheme.surfaceContainer, 2.dp.toPx(), pulley)
             }
             beam(p(.66f, .67f), p(.78f, .62f), leg, 6f)
-            beam(p(.78f, .62f), p(.79f, .80f), leg, 6f)
+            val legTravel = if (selected == Pr3000Station.LEG_ATTACHMENT) travel else 0f
+            val lowerRoller = p(.79f + legTravel * .13f, .80f - legTravel * .09f)
+            beam(p(.78f, .62f), lowerRoller, leg, 6f)
             beam(p(.69f, .65f), p(.82f, .61f), leg, 10f)
-            beam(p(.73f, .81f), p(.85f, .78f), leg, 10f)
+            beam(lowerRoller + p(-.06f, .01f), lowerRoller + p(.06f, -.02f), leg, 10f)
 
             if (floorSeated) {
+                val grip = p(.20f - travel * .10f, .85f)
+                drawLine(low, p(.29f, .80f), grip, 2.dp.toPx())
+                beam(grip, grip + p(.032f, 0f), low, 4f)
                 drawLine(scheme.primary, p(.10f, .94f), p(.27f, .94f), 4.dp.toPx(), StrokeCap.Round)
             }
         }

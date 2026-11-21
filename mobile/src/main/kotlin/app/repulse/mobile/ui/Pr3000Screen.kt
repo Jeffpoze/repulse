@@ -207,11 +207,13 @@ fun Pr3000Screen(nav: Navigator) {
             Pr3000Schematic(
                 selected = station,
                 floorSeated = exercise?.id == Seed.Ids.FLOOR_SEATED_ROW,
+                moving = active?.status == SessionStatus.ACTIVE && active?.rest == null && exercise?.station != null,
                 onSelect = ::selectStation,
                 onRods = if (exercise?.kind == ExerciseKind.ROD_MACHINE) {
                     { scope.launch { rodRequester.bringIntoView() } }
                 } else null,
             )
+            if (active?.status == SessionStatus.ACTIVE && exercise?.station != null) Hint("Tempo preview · follow your own pace")
             if (station != null) {
                 SectionTitle("${station.title} exercises")
                 val here = machine.filter { it.station == station }

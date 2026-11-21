@@ -114,7 +114,7 @@ fun HomeScreen(nav: Navigator) {
                         onClick = { scope.launch { c.controller.startRoutine(Seed.Ids.PR3000_ROUTINE); nav.go(Routes.PR3000) } },
                         enabled = active == null,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                    ) { Text("Start routine") }
+                    ) { Text("Start Bowflex workout") }
                     OutlinedButton(onClick = { nav.go(Routes.PR3000) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                         Text(if (active == null) "Choose an exercise on the machine" else "Open PR3000 controls")
                     }
@@ -151,6 +151,8 @@ fun HomeScreen(nav: Navigator) {
                         StatTile("${i?.weekActiveMinutes ?: 0}", "min", "Active", Modifier.weight(1f))
                     }
                 }
+
+                if (i != null) ProgressPanel(i, exercises)
 
                 // Muscle coverage.
                 Panel {
@@ -196,7 +198,7 @@ fun HomeScreen(nav: Navigator) {
                 ActionTile("Power Rods & settings", "Inventory, presets, rest timer, units", onClick = { nav.go(Routes.EQUIPMENT) }, modifier = Modifier.fillMaxWidth())
                 if (active != null) Hint("Finish the current workout to start another.")
 
-                Hint("Build ${BuildConfig.VERSION_NAME}. Coming later: Health Connect, export/import, trend charts.")
+                Hint("Build ${BuildConfig.VERSION_NAME}. Coming later: Health Connect and export/import.")
             }
         }
     }
