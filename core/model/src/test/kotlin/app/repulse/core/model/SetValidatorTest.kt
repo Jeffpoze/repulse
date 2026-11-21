@@ -45,6 +45,6 @@ class SetValidatorTest {
             listOf("Chest press", "Seated row", "Lat pulldown", "Leg extension", "Wall push-ups"),
             Seed.pr3000Routine.entries.map { e -> Seed.exercises.first { it.id == e.exerciseId }.name },
         )
-        assertTrue(Seed.pr3000Routine.entries.all { it.targetReps == null && it.targetSets == null && it.restSec == null })
+        assertTrue(Seed.pr3000Routine.entries.all { it.targetReps == null && it.targetSets == null && it.restSec == Seed.PR3000_REST_SEC })
     }
 }

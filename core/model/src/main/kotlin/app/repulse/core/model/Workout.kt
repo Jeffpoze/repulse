@@ -4,7 +4,14 @@ import java.time.Instant
 
 enum class SessionStatus { ACTIVE, PAUSED, FINISHED, DELETED }
 
-data class SessionExercise(val exerciseId: ExerciseId, val skipped: Boolean = false)
+/** An exercise in a workout with optional targets copied from the routine (or set during the workout). */
+data class SessionExercise(
+    val exerciseId: ExerciseId,
+    val skipped: Boolean = false,
+    val targetSets: Int? = null,
+    val targetReps: Int? = null,
+    val restSec: Int? = null,
+)
 
 /** What was done in one set. Only the fields that apply to the exercise kind are set. */
 data class Measurement(
@@ -101,3 +108,17 @@ object SessionMath {
         return SessionTotals(live.size, volume, bwReps, rodSets)
     }
 }
+
+/** Rest after a set of [exerciseId]: the exercise's own rest if set, else [defaultSec]. */
+fun WorkoutSession.restSecFor(exerciseId: ExerciseId, defaultSec: Int): Int =
+    exercises.firstOrNull { it.exerciseId == exerciseId }?.restSec ?: defaultSec
+
+/** "Set 2 of 3" style progress for the exercise at [index]; total is null without a target. */
+data class SetProgress(val done: Int, val target: Int?) {
+    val complete: Boolean get() = target != null && done >= target
+    /** The number of the next set to do (1-based). */
+    val next: Int get() = done + 1
+}
+
+fun WorkoutSession.progress(index: Int): SetProgress? =
+    exercises.getOrNull(index)?.let { SetProgress(setsFor(it.exerciseId).size, it.targetSets) }

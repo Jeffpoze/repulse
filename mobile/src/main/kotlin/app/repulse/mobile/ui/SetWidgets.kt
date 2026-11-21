@@ -2,6 +2,15 @@
 
 package app.repulse.mobile.ui
 
+import app.repulse.core.model.Limits
+import app.repulse.core.model.Targets
+import app.repulse.core.model.SetProgress
+import app.repulse.core.model.SessionExercise
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -43,6 +52,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.repulse.core.model.restSecFor
 import app.repulse.core.model.Distance
 import app.repulse.core.model.DistanceUnit
 import app.repulse.core.model.Exercise
@@ -235,8 +245,8 @@ fun RestCard(session: WorkoutSession, onMessage: (String) -> Unit) {
                 Text("Rest timer", style = MaterialTheme.typography.titleSmall)
                 OutlinedButton(
                     enabled = active,
-                    onClick = { scope.launch { c.controller.dispatch(session.id, WorkoutCommand.StartRest(settings.defaultRestSec)).errorText()?.let(onMessage) } },
-                ) { Text("Start ${formatDuration(settings.defaultRestSec.toLong())} rest") }
+                    onClick = { scope.launch { c.controller.dispatch(session.id, WorkoutCommand.StartRest(restFor(session, settings.defaultRestSec))).errorText()?.let(onMessage) } },
+                ) { Text("Start ${formatDuration(restFor(session, settings.defaultRestSec).toLong())} rest") }
             } else {
                 val tick = rememberTicker(250)
                 val remaining = remember(tick, rest) { RestPolicy.remainingMs(rest, c.clock) }
@@ -296,4 +306,60 @@ fun ExercisePickerDialog(exercises: List<Exercise>, onPick: (Exercise) -> Unit, 
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
     )
+}
+
+/** Rest for the current exercise: its own rest if set, else the default. */
+fun restFor(session: WorkoutSession, defaultSec: Int): Int =
+    session.currentExerciseId?.let { session.restSecFor(it, defaultSec) } ?: defaultSec
+
+/** "Set 2 of 3" with one dot per target set (mint when done). Without a target, a plain count. */
+@Composable
+fun SetProgressRow(progress: SetProgress, targetReps: Int?) {
+    val scheme = MaterialTheme.colorScheme
+    val label = when {
+        progress.target == null -> if (progress.done == 0) "No sets yet" else "${progress.done} sets done"
+        progress.complete -> "All ${progress.target} sets done"
+        else -> "Set ${progress.next} of ${progress.target}"
+    } + (targetReps?.let { " · target $it reps" } ?: "")
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier.semantics(mergeDescendants = true) { },
+    ) {
+        progress.target?.let { t ->
+            repeat(t) { i ->
+                Box(
+                    Modifier
+                        .size(12.dp)
+                        .clip(CircleShape)
+                        .background(if (i < progress.done) scheme.primary else scheme.surfaceContainerHighest),
+                )
+            }
+        }
+        Text(label, style = MaterialTheme.typography.labelLarge, color = if (progress.complete) scheme.primary else scheme.onSurfaceVariant)
+    }
+}
+
+/** Compact editor for this workout's targets on one exercise. Changes apply immediately. */
+@Composable
+fun TargetsEditor(exercise: SessionExercise, defaultRestSec: Int, onChange: (sets: Int?, reps: Int?, rest: Int?) -> Unit) {
+    var open by rememberSaveable(exercise.exerciseId.value) { mutableStateOf(false) }
+    val rest = exercise.restSec ?: defaultRestSec
+    val summary = listOfNotNull(
+        exercise.targetSets?.let { s -> "$s sets" },
+        exercise.targetReps?.let { r -> "$r reps" },
+        "rest ${formatDuration(rest.toLong())}",
+    ).joinToString(" · ")
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Targets: $summary", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            TextButton(onClick = { open = !open }) { Text(if (open) "Done" else "Edit") }
+        }
+        if (open) {
+            NumberStepper("Sets", exercise.targetSets?.toString().orEmpty(), { v -> onChange(v.toIntOrNull()?.takeIf { it in 1..Targets.MAX_SETS }, exercise.targetReps, exercise.restSec) }, min = 0)
+            NumberStepper("Reps", exercise.targetReps?.toString().orEmpty(), { v -> onChange(exercise.targetSets, v.toIntOrNull()?.takeIf { it in 1..Limits.MAX_REPS }, exercise.restSec) }, min = 0)
+            NumberStepper("Rest (seconds)", rest.toString(), { v -> onChange(exercise.targetSets, exercise.targetReps, v.toIntOrNull()?.coerceIn(Limits.MIN_REST_SEC, Limits.MAX_REST_SEC)) }, step = 15, min = Limits.MIN_REST_SEC)
+            Hint("Applies to this workout. Set routine defaults under Routines → Edit.")
+        }
+    }
 }

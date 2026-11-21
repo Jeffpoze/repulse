@@ -55,3 +55,10 @@ object SetValidator {
         return problems
     }
 }
+
+object Targets {
+    const val MAX_SETS = 20
+    fun validSets(v: Int?) = v == null || v in 1..MAX_SETS
+    fun validReps(v: Int?) = v == null || v in 1..Limits.MAX_REPS
+    fun validRest(v: Int?) = v == null || v in Limits.MIN_REST_SEC..Limits.MAX_REST_SEC
+}

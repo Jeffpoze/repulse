@@ -5,7 +5,10 @@ package app.repulse.core.model
  * can edit or archive anything afterwards.
  */
 object Seed {
-    const val VERSION = 2
+    const val VERSION = 3
+
+    /** Rest between sets on the Bowflex routine (also the app default). */
+    const val PR3000_REST_SEC = 30
 
     object Ids {
         val CHEST_PRESS = ExerciseId("ex.pr3000.chest_press")
@@ -143,7 +146,7 @@ object Seed {
     val pr3000Routine = Routine(
         Ids.PR3000_ROUTINE,
         PR3000_ROUTINE_NAME,
-        listOf(Ids.CHEST_PRESS, Ids.SEATED_ROW, Ids.LAT_PULLDOWN, Ids.LEG_EXTENSION, Ids.WALL_PUSH_UP).map { RoutineEntry(it) },
+        listOf(Ids.CHEST_PRESS, Ids.SEATED_ROW, Ids.LAT_PULLDOWN, Ids.LEG_EXTENSION, Ids.WALL_PUSH_UP).map { RoutineEntry(it, restSec = PR3000_REST_SEC) },
         builtIn = true,
     )
 }

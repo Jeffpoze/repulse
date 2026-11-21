@@ -94,6 +94,10 @@ data class SessionExerciseEntity(
     val position: Int,
     val exerciseId: String,
     val skipped: Boolean,
+    // Added in schema version 3.
+    val targetSets: Int? = null,
+    val targetReps: Int? = null,
+    val restSec: Int? = null,
 )
 
 /** Append-only. A correction inserts revision + 1; rows are never updated in place. */

@@ -64,7 +64,7 @@ interface SessionRepository {
 }
 
 data class UserSettings(
-    val defaultRestSec: Int = 90,
+    val defaultRestSec: Int = 30,
     val autoStartRest: Boolean = true,
     val weightUnit: WeightUnit = WeightUnit.LB,
 )

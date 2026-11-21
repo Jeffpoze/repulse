@@ -13,4 +13,13 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
     }
 }
 
-val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2)
+/** v2 → v3: per-exercise targets (sets, reps, rest) in a workout. Existing rows get no targets. */
+val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `session_exercise` ADD COLUMN `targetSets` INTEGER")
+        db.execSQL("ALTER TABLE `session_exercise` ADD COLUMN `targetReps` INTEGER")
+        db.execSQL("ALTER TABLE `session_exercise` ADD COLUMN `restSec` INTEGER")
+    }
+}
+
+val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3)

@@ -11,6 +11,7 @@ import app.repulse.core.model.SessionStatus
 import app.repulse.core.model.SetEntry
 import app.repulse.core.model.SetId
 import app.repulse.core.model.SetValidator
+import app.repulse.core.model.Targets
 import app.repulse.core.model.WorkoutSession
 
 sealed interface WorkoutCommand {
@@ -22,6 +23,8 @@ sealed interface WorkoutCommand {
     data class SelectExercise(val index: Int) : WorkoutCommand
     data class SetSkipped(val index: Int, val skipped: Boolean) : WorkoutCommand
     data class MoveExercise(val from: Int, val to: Int) : WorkoutCommand
+    /** Sets or clears targets for one exercise in this workout. Null means "no target". */
+    data class SetTargets(val index: Int, val targetSets: Int?, val targetReps: Int?, val restSec: Int?) : WorkoutCommand
     data class StartRest(val durationSec: Int) : WorkoutCommand
     data class ExtendRest(val deltaSec: Int) : WorkoutCommand
     data object CancelRest : WorkoutCommand
@@ -51,7 +54,11 @@ sealed interface Outcome {
 /** Pure state machine. No I/O; the clock and catalog are supplied by the caller. */
 class WorkoutEngine(private val clock: WorkoutClock) {
 
-    fun start(id: SessionId, title: String, routineId: RoutineId?, exerciseIds: List<ExerciseId>): WorkoutSession {
+    fun start(id: SessionId, title: String, routineId: RoutineId?, exerciseIds: List<ExerciseId>): WorkoutSession =
+        startWith(id, title, routineId, exerciseIds.map { SessionExercise(it) })
+
+    /** Starts with per-exercise targets (sets, reps, rest), e.g. copied from a routine. */
+    fun startWith(id: SessionId, title: String, routineId: RoutineId?, exercises: List<SessionExercise>): WorkoutSession {
         val now = clock.now()
         return WorkoutSession(
             id = id,
@@ -60,7 +67,7 @@ class WorkoutEngine(private val clock: WorkoutClock) {
             status = SessionStatus.ACTIVE,
             startedAt = now,
             startOffsetSeconds = clock.offsetSecondsAt(now),
-            exercises = exerciseIds.map { SessionExercise(it) },
+            exercises = exercises,
             currentIndex = 0,
             clock = ActiveTime.running(clock),
             revision = 1,
@@ -91,7 +98,22 @@ class WorkoutEngine(private val clock: WorkoutClock) {
                     index = exercises.lastIndex
                 }
                 exercises = exercises.mapIndexed { i, e -> if (i == index) e.copy(skipped = false) else e }
-                Outcome.Ok(s.copy(exercises = exercises, currentIndex = index, sets = s.sets + entry), listOf(entry))
+                val next = s.copy(exercises = exercises, currentIndex = index, sets = s.sets + entry)
+                // Once the target number of sets is done, move on to the next exercise still to do.
+                val target = exercises[index].targetSets
+                val current = if (target != null && next.setsFor(c.exerciseId).size >= target) nextPendingIndex(next, index) ?: index else index
+                Outcome.Ok(next.copy(currentIndex = current), listOf(entry))
+            }
+            is WorkoutCommand.SetTargets -> {
+                if (!s.isOpen) return reject(WorkoutError.NotActive)
+                if (c.index !in s.exercises.indices) return reject(WorkoutError.OutOfRange("exercise"))
+                if (!Targets.validSets(c.targetSets)) return reject(WorkoutError.OutOfRange("number of sets"))
+                if (!Targets.validReps(c.targetReps)) return reject(WorkoutError.OutOfRange("number of reps"))
+                if (!Targets.validRest(c.restSec)) return reject(WorkoutError.OutOfRange("rest"))
+                val old = s.exercises[c.index]
+                val updated = old.copy(targetSets = c.targetSets, targetReps = c.targetReps, restSec = c.restSec)
+                if (updated == old) Outcome.Ok(s, changed = false)
+                else Outcome.Ok(s.copy(exercises = s.exercises.mapIndexed { i, e -> if (i == c.index) updated else e }))
             }
             is WorkoutCommand.AmendSet -> {
                 if (s.status == SessionStatus.DELETED) return reject(WorkoutError.NotActive)
@@ -197,6 +219,16 @@ class WorkoutEngine(private val clock: WorkoutClock) {
     }
 
     private fun reject(error: WorkoutError) = Outcome.Rejected(error)
+
+    /** The next exercise after [from] that is not skipped and has not reached its target (wrapping round). */
+    private fun nextPendingIndex(s: WorkoutSession, from: Int): Int? {
+        val n = s.exercises.size
+        return (1 until n).map { (from + it) % n }.firstOrNull { i ->
+            val e = s.exercises[i]
+            val done = s.setsFor(e.exerciseId).size
+            !e.skipped && (e.targetSets?.let { done < it } ?: (done == 0))
+        }
+    }
 }
 
 fun WorkoutError.message(): String = when (this) {

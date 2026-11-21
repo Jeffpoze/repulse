@@ -2,6 +2,7 @@ package app.repulse.core.workout
 
 import app.repulse.core.model.ExerciseId
 import app.repulse.core.model.RoutineId
+import app.repulse.core.model.SessionExercise
 import app.repulse.core.model.SessionId
 import app.repulse.core.model.WorkoutSession
 import kotlinx.coroutines.flow.Flow
@@ -27,16 +28,20 @@ class WorkoutController(
     fun newSetId(): String = ids.newId()
 
     /** Starts a session, or returns the open one: only one open session per device. */
-    suspend fun start(title: String, routineId: RoutineId?, exerciseIds: List<ExerciseId>): WorkoutSession = mutex.withLock {
+    suspend fun start(title: String, routineId: RoutineId?, exerciseIds: List<ExerciseId>): WorkoutSession =
+        startWith(title, routineId, exerciseIds.map { SessionExercise(it) })
+
+    /** Starts with per-exercise targets; returns the open session instead if there is one. */
+    suspend fun startWith(title: String, routineId: RoutineId?, exercises: List<SessionExercise>): WorkoutSession = mutex.withLock {
         sessions.active()?.let { return@withLock it }
-        val session = engine.start(SessionId(ids.newId()), title, routineId, exerciseIds)
+        val session = engine.startWith(SessionId(ids.newId()), title, routineId, exercises)
         sessions.save(session, emptyList())
         session
     }
 
     suspend fun startRoutine(routineId: RoutineId): WorkoutSession? {
         val routine = catalog.routine(routineId) ?: return null
-        return start(routine.name, routine.id, routine.entries.map { it.exerciseId })
+        return startWith(routine.name, routine.id, routine.entries.map { SessionExercise(it.exerciseId, targetSets = it.targetSets, targetReps = it.targetReps, restSec = it.restSec) })
     }
 
     suspend fun dispatch(sessionId: SessionId, command: WorkoutCommand): Outcome = mutex.withLock {
