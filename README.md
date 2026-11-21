@@ -56,7 +56,7 @@ An offline workout logger for Android phones and Wear OS watches, built around t
 
 ### Upgrading
 
-Debug APKs from different CI runs are signed with **different throwaway keys**, so Android refuses to install one over another. To move to a newer debug build you must uninstall first, and **uninstalling erases that device's workout data**. A signed beta channel that updates in place is planned (see [docs/STATUS.md](docs/STATUS.md)). Debug builds use the application ID `app.repulse.debug` on both devices.
+Every debug build is signed with the same committed debug key ([signing/README.md](signing/README.md)), so a newer `repulse-*-debug` APK installs over an older one with `adb install -r` or a file manager, and **keeps your workout data**. Builds made before this key was introduced (21 Nov 2026) used per-run keys; replacing one of those needs a one-time uninstall, which erases that device's data. Debug builds use the application ID `app.repulse.debug` on both devices.
 
 ### Permissions
 
@@ -70,7 +70,7 @@ All data stays in each app's private storage on that device. There's no account,
 
 | Problem | What to do |
 |---|---|
-| "App not installed" when updating | The new APK has a different debug signature. Uninstall the old app first (this erases data), or wait for the signed beta channel. |
+| "App not installed" or `INSTALL_FAILED_UPDATE_INCOMPATIBLE` when updating | The installed app came from an older build with a different key. Uninstall once (this erases its data), then install; later builds update in place. |
 | Watch install fails with `INSTALL_FAILED_...` | Check that `adb devices` lists the watch, and that you downloaded `repulse-wear-debug` (the watch APK). |
 | `adb pair` fails | Pairing codes expire quickly. Reopen *Wireless debugging → Pair new device* and use the new port and code. Both devices must be on the same network. |
 | Rest alert didn't vibrate | In this build the alert fires while the app is open. Background alerts on the watch need the ongoing-workout service, which is planned. |

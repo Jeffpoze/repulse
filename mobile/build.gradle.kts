@@ -8,6 +8,16 @@ android {
     namespace = "app.repulse.mobile"
     compileSdk = 36
 
+    signingConfigs {
+        // Fixed debug-only key (see signing/README.md) so every debug build updates in place.
+        getByName("debug") {
+            storeFile = rootProject.file("signing/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     defaultConfig {
         // Phone and watch share one application ID per channel; the namespaces differ.
         applicationId = "app.repulse"
