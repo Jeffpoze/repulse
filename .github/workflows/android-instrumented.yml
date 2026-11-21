@@ -38,14 +38,23 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      - name: Check hardware acceleration
+        run: |
+          ls -l /dev/kvm
+          "$ANDROID_HOME/emulator/emulator" -version | head -1
+          "$ANDROID_HOME/emulator/emulator" -accel-check
       - name: Run phone and database tests
         uses: reactivecircus/android-emulator-runner@b530d96654c385303d652368551fb075bc2f0b6b # v2.35.0
         with:
           api-level: ${{ matrix.api }}
           target: google_apis
           arch: x86_64
+          cores: 4
+          ram-size: 4096M
           disable-animations: true
           emulator-boot-timeout: 900
+          # Default options plus -verbose so a crash before boot is visible in the log.
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -verbose
           script: ./gradlew --no-daemon :mobile:connectedDebugAndroidTest :core:database:connectedDebugAndroidTest
       - name: Upload reports
         if: always()
@@ -81,14 +90,23 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      - name: Check hardware acceleration
+        run: |
+          ls -l /dev/kvm
+          "$ANDROID_HOME/emulator/emulator" -version | head -1
+          "$ANDROID_HOME/emulator/emulator" -accel-check
       - name: Run watch tests
         uses: reactivecircus/android-emulator-runner@b530d96654c385303d652368551fb075bc2f0b6b # v2.35.0
         with:
           api-level: 33
           target: android-wear
           arch: x86_64
+          cores: 4
+          ram-size: 4096M
           disable-animations: true
           emulator-boot-timeout: 900
+          # Default options plus -verbose so a crash before boot is visible in the log.
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -verbose
           script: ./gradlew --no-daemon :wear:connectedDebugAndroidTest
       - name: Upload reports
         if: always()
