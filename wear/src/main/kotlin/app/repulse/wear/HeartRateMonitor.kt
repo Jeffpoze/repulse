@@ -1,6 +1,7 @@
 package app.repulse.wear
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
@@ -81,6 +82,8 @@ class HeartRateMonitor(
             _status.value = HrStatus.Failed("Heart rate unavailable")
         }
 
+        // Lint misreports Health Services' public ExerciseEndReason constants as restricted.
+        @SuppressLint("RestrictedApi", "WrongConstant")
         override fun onExerciseUpdateReceived(update: ExerciseUpdate) {
             val sid = sessionId ?: return
             val boot = Instant.ofEpochMilli(System.currentTimeMillis() - SystemClock.elapsedRealtime())
@@ -115,6 +118,8 @@ class HeartRateMonitor(
     }
 
     /** Starts, or reattaches to, heart-rate tracking for [id]. Safe to call repeatedly. */
+    // Lint misreports Health Services' public ExerciseTrackedStatus constants as restricted.
+    @SuppressLint("RestrictedApi", "WrongConstant")
     suspend fun start(id: SessionId) = mutex.withLock {
         if (sessionId == id && (_status.value == HrStatus.Tracking || _status.value == HrStatus.Acquiring)) return@withLock
         if (!hasHeartRatePermission(context)) {
