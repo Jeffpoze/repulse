@@ -16,8 +16,9 @@ import androidx.room.RoomDatabase
         SessionExerciseEntity::class,
         SetRevisionEntity::class,
         KvEntity::class,
+        HeartRateSampleEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 abstract class RepulseDatabase : RoomDatabase() {
@@ -25,12 +26,15 @@ abstract class RepulseDatabase : RoomDatabase() {
     abstract fun equipmentDao(): EquipmentDao
     abstract fun sessionDao(): SessionDao
     abstract fun kvDao(): KvDao
+    abstract fun heartRateDao(): HeartRateDao
 
     companion object {
         const val NAME = "repulse.db"
 
         fun build(context: Context): RepulseDatabase =
-            Room.databaseBuilder(context.applicationContext, RepulseDatabase::class.java, NAME).build()
+            Room.databaseBuilder(context.applicationContext, RepulseDatabase::class.java, NAME)
+                .addMigrations(*ALL_MIGRATIONS)
+                .build()
 
         fun inMemory(context: Context): RepulseDatabase =
             Room.inMemoryDatabaseBuilder(context.applicationContext, RepulseDatabase::class.java).build()

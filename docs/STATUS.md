@@ -16,7 +16,7 @@
 
 Known gaps in gate 1:
 
-- No watch foreground service or Ongoing Activity yet, so screen-off rest alerts aren't guaranteed.
+- Watch: an ongoing-workout foreground service (with Ongoing Activity) runs while a workout is open **and heart-rate permission is granted**; it delivers screen-off rest alerts. Without the permission, rest alerts still fire only while the app is visible.
 - On the watch, crown/bezel rotation adjusts reps on the workout screen instead of scrolling it; touch scrolling still works.
 - History list dates use the phone's current offset (the detail view uses the recorded offset).
 
@@ -24,9 +24,10 @@ Known gaps in gate 1:
 
 Data Layer transport, versioned envelopes, outbox/inbox with ACKs, authority per session, template push to the watch, and the signed beta channel (`android-beta.yml`).
 
-## Gate 3: Health (not started)
+## Gate 3: Health (in progress)
 
-Watch Health Services heart rate with permission fallbacks; Health Connect export on the phone (opt-in).
+- Done (needs device evidence): watch heart rate through Health Services during a workout, permission, capability and competing-workout fallbacks, stale readings shown as unavailable, samples stored per session (schema v2 with a tested v1 migration), average and max per workout on the watch.
+- Next: calories from Health Services, Health Connect export on the phone (opt-in), heart rate on the phone after sync.
 
 ## Gate 4: Training and distribution (not started)
 

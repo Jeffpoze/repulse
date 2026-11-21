@@ -8,6 +8,7 @@ import app.repulse.core.database.AndroidWorkoutClock
 import app.repulse.core.database.RepulseDatabase
 import app.repulse.core.database.RoomCatalogRepository
 import app.repulse.core.database.RoomEquipmentRepository
+import app.repulse.core.database.RoomHeartRateRepository
 import app.repulse.core.database.RoomSessionRepository
 import app.repulse.core.database.RoomSettingsRepository
 import app.repulse.core.database.Seeder
@@ -47,6 +48,8 @@ class WearContainer(context: Context) {
     val userSettings: StateFlow<UserSettings> = settings.observe().stateIn(scope, SharingStarted.Eagerly, UserSettings())
     val history: StateFlow<List<HistoryRow>> = sessions.observeHistory().stateIn(scope, SharingStarted.Eagerly, emptyList())
     private val appContext = context.applicationContext
+    val heartRates = RoomHeartRateRepository(database)
+    val heartRate = HeartRateMonitor(appContext, scope, heartRates)
 
     init {
         scope.launch { Seeder.ensureSeeded(database) }

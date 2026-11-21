@@ -60,7 +60,9 @@ Every debug build is signed with the same committed debug key ([signing/README.m
 
 ### Permissions
 
-- **Vibration**, for the rest-timer alert. Nothing else is requested in this build: no location, sensors, health data or network access.
+- **Vibration** (phone and watch), for the rest-timer alert.
+- **Watch only, asked when you start a workout:** heart rate (`BODY_SENSORS` up to Wear OS 5, `health.READ_HEART_RATE` on Wear OS 6) and notifications. Heart rate is read through Health Services only during a workout you start, saved with that workout on the watch, and never leaves it. If you deny it, or another app (for example Samsung Health) is already tracking a workout, logging works as before and the watch shows why there is no heart rate.
+- No location, no network access, and no health data on the phone in this build.
 
 ## Privacy and data
 

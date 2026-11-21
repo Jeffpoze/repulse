@@ -176,3 +176,15 @@ abstract class KvDao {
     @Upsert
     abstract suspend fun put(entity: KvEntity)
 }
+
+@Dao
+abstract class HeartRateDao {
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    abstract suspend fun insert(samples: List<HeartRateSampleEntity>)
+
+    @Query("SELECT AVG(bpm) AS avgBpm, MAX(bpm) AS maxBpm, MIN(bpm) AS minBpm, COUNT(*) AS count FROM heart_rate_sample WHERE sessionId = :sessionId")
+    abstract suspend fun stats(sessionId: String): HeartRateStats
+
+    @Query("DELETE FROM heart_rate_sample WHERE sessionId = :sessionId")
+    abstract suspend fun deleteFor(sessionId: String)
+}

@@ -137,3 +137,13 @@ data class HistoryRowEntity(
     val status: String,
     val setCount: Int,
 )
+
+/** Heart-rate readings for a session (watch only). Added in schema version 2. */
+@Entity(tableName = "heart_rate_sample", primaryKeys = ["sessionId", "epochMs"])
+data class HeartRateSampleEntity(
+    val sessionId: String,
+    val epochMs: Long,
+    val bpm: Int,
+)
+
+data class HeartRateStats(val avgBpm: Double?, val maxBpm: Int?, val minBpm: Int?, val count: Int)

@@ -2,6 +2,8 @@ package app.repulse.core.workout
 
 import app.repulse.core.model.Exercise
 import app.repulse.core.model.ExerciseId
+import app.repulse.core.model.HeartRateSample
+import app.repulse.core.model.HeartRateSummary
 import app.repulse.core.model.Rod
 import app.repulse.core.model.RodId
 import app.repulse.core.model.RodInventory
@@ -66,6 +68,14 @@ data class UserSettings(
     val autoStartRest: Boolean = true,
     val weightUnit: WeightUnit = WeightUnit.LB,
 )
+
+interface HeartRateRepository {
+    /** Stores samples for a session; duplicates (same session and timestamp) are ignored. */
+    suspend fun add(sessionId: SessionId, samples: List<HeartRateSample>)
+    suspend fun summary(sessionId: SessionId): HeartRateSummary?
+    /** Deletes all heart-rate data for a session (used when a workout is deleted). */
+    suspend fun deleteFor(sessionId: SessionId)
+}
 
 interface SettingsRepository {
     fun observe(): Flow<UserSettings>
