@@ -31,7 +31,7 @@ class Pr3000FlowTest {
         rule.waitUntil(10_000) { rule.onAllNodesWithText("Bowflex PR3000").fetchSemanticsNodes().isNotEmpty() }
         rule.onNode(hasText("Choose an exercise on the machine") or hasText("Open PR3000 controls")).performScrollTo().performClick()
 
-        rule.onNodeWithText("1. Upper pulleys").performScrollTo().performClick()
+        rule.onNodeWithText("Upper pulleys").performScrollTo().performClick()
         waitForText("Lat pulldown")
         rule.onAllNodesWithText("Lat pulldown").onFirst().performScrollTo().performClick()
 
@@ -50,6 +50,18 @@ class Pr3000FlowTest {
         rule.activityRule.scenario.recreate()
         waitForText("10 reps · L 80 (50+30) · R 80 (50+30) lb nominal")
         waitForText("10 reps · L 80 (50+30) · R 60 (50+10) lb nominal")
+    }
+
+    @Test fun switchingStationsRequiresAnExerciseBeforeLogging() {
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("Bowflex PR3000").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNode(hasText("Choose an exercise on the machine") or hasText("Open PR3000 controls")).performScrollTo().performClick()
+
+        rule.onNodeWithText("Upper pulleys").performScrollTo().performClick()
+        rule.onAllNodesWithText("Lat pulldown").onFirst().performScrollTo().performClick()
+        rule.onNodeWithText("Record set").assertExists()
+        rule.onNodeWithText("Leg attachment").performScrollTo().performClick()
+        waitForText("Choose an exercise to record a set.")
+        rule.onNodeWithText("Record set").assertDoesNotExist()
     }
 
     @Test fun exerciseListOffersTheSameExercises() {

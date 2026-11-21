@@ -2,6 +2,9 @@
 
 package app.repulse.mobile.ui
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -55,6 +58,7 @@ import app.repulse.core.model.Seed
 import app.repulse.core.model.SessionStatus
 import app.repulse.core.model.SetEntry
 import app.repulse.core.model.SetId
+import app.repulse.core.model.Side
 import app.repulse.core.model.formatDuration
 import app.repulse.core.workout.ActiveTime
 import app.repulse.core.workout.Outcome
@@ -62,6 +66,7 @@ import app.repulse.core.workout.UserSettings
 import app.repulse.core.workout.WorkoutCommand
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun Pr3000Screen(nav: Navigator) {
     val c = LocalContainer.current
@@ -75,6 +80,7 @@ fun Pr3000Screen(nav: Navigator) {
     val presets by c.presets.collectAsStateWithLifecycle()
     val settings by c.userSettings.collectAsStateWithLifecycle()
 
+    val rodRequester = remember { BringIntoViewRequester() }
     var exerciseKey by rememberSaveable { mutableStateOf<String?>(null) }
     var stationKey by rememberSaveable { mutableStateOf<String?>(null) }
     var listMode by rememberSaveable { mutableStateOf(false) }
@@ -98,7 +104,7 @@ fun Pr3000Screen(nav: Navigator) {
     LaunchedEffect(active?.currentExerciseId) {
         active?.currentExerciseId?.let { id ->
             exerciseKey = id.value
-            byId[id]?.station?.let { stationKey = it.name }
+            stationKey = byId[id]?.station?.name
         }
     }
 
@@ -108,8 +114,13 @@ fun Pr3000Screen(nav: Navigator) {
 
     fun choose(e: Exercise) {
         exerciseKey = e.id.value
-        e.station?.let { stationKey = it.name }
+        stationKey = e.station?.name
         active?.let { s -> scope.launch { c.controller.dispatch(s.id, WorkoutCommand.AddExercise(e.id)).errorText()?.let(::say) } }
+    }
+
+    fun selectStation(next: Pr3000Station) {
+        stationKey = next.name
+        if (exercise?.station != next) exerciseKey = null
     }
 
     fun record() {
@@ -186,18 +197,13 @@ fun Pr3000Screen(nav: Navigator) {
         }
 
         if (!listMode) {
-            Pr3000Schematic(selected = station, onSelect = { stationKey = it.name })
-            SectionTitle("Stations")
-            Column(Modifier.selectableGroup()) {
-                for (s in Pr3000Station.entries) {
-                    SelectRow(
-                        selected = s == station,
-                        title = "${stationNumber(s)}. ${s.title}",
-                        subtitle = "Manual part: ${s.manualPart}",
-                        onClick = { stationKey = s.name },
-                    )
-                }
-            }
+            Pr3000Schematic(
+                selected = station,
+                onSelect = ::selectStation,
+                onRods = if (exercise?.kind == ExerciseKind.ROD_MACHINE) {
+                    { scope.launch { rodRequester.bringIntoView() } }
+                } else null,
+            )
             if (station != null) {
                 SectionTitle("${station.title} exercises")
                 val here = machine.filter { it.station == station }
@@ -236,7 +242,10 @@ fun Pr3000Screen(nav: Navigator) {
                 }
             }
             if (exercise.kind == ExerciseKind.ROD_MACHINE) {
-                RodBanks(inventory, selection, ::setSelection, presets, lastUsed, exercise.name, ::say)
+                val left = RodMath.nominalLb(selection, inventory, Side.LEFT)
+                val right = RodMath.nominalLb(selection, inventory, Side.RIGHT)
+                Text("Left $left · Right $right lb nominal", style = MaterialTheme.typography.titleSmall)
+                OutlinedButton(onClick = { scope.launch { rodRequester.bringIntoView() } }) { Text("Adjust rods") }
             } else if (exercise.kind != ExerciseKind.BODYWEIGHT) {
                 Hint("${exercise.kind.title} sets are logged on the workout screen.")
             }
@@ -252,13 +261,18 @@ fun Pr3000Screen(nav: Navigator) {
                 OutlinedButton(onClick = { nav.go(Routes.WORKOUT) }) { Text("Open workout screen") }
             }
 
+            active?.let { RestCard(it, ::say) }
+            if (exercise.kind == ExerciseKind.ROD_MACHINE) {
+                Column(Modifier.bringIntoViewRequester(rodRequester)) {
+                    RodBanks(inventory, selection, ::setSelection, presets, lastUsed, exercise.name, ::say)
+                }
+            }
             active?.let { s ->
                 SectionTitle("This workout: ${exercise.name}")
                 SetList(s.setsFor(exercise.id), onEdit = { editing = it }, onDelete = { deleting = it })
-                RestCard(s, ::say)
             }
         } else {
-            Hint("Choose a station, then an exercise.")
+            Hint(if (station == null) "Choose a station, then an exercise." else "Choose an exercise to record a set.")
         }
     }
 

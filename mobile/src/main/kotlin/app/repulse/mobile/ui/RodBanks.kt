@@ -2,6 +2,8 @@
 
 package app.repulse.mobile.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -28,6 +30,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -154,13 +159,28 @@ private fun SideCard(side: Side, inventory: RodInventory, selection: RodSelectio
                 for (rod in rods) {
                     val isOn = rod.id in selection
                     val label = inventory.label(rod)
+                    val rodColor by animateColorAsState(
+                        if (isOn) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.outline,
+                        label = "Rod selection",
+                    )
                     FilterChip(
                         selected = isOn,
                         onClick = { onChange(selection.toggle(rod.id)) },
                         label = { Text(label) },
                         leadingIcon = if (isOn) {
                             { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
-                        } else null,
+                        } else {
+                            {
+                                Canvas(Modifier.size(FilterChipDefaults.IconSize)) {
+                                    val rodPath = Path().apply {
+                                        moveTo(size.width * .25f, size.height * .88f)
+                                        quadraticBezierTo(size.width * .35f, size.height * .32f, size.width * .75f, size.height * .12f)
+                                    }
+                                    drawPath(rodPath, rodColor, style = Stroke(2.dp.toPx()))
+                                    drawCircle(rodColor, 2.dp.toPx(), Offset(size.width * .75f, size.height * .12f))
+                                }
+                            }
+                        },
                         modifier = Modifier.semantics { contentDescription = "${side.label} $label rod" },
                     )
                 }
