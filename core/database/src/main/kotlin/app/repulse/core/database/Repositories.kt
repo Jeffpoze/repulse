@@ -109,6 +109,9 @@ class RoomSessionRepository(private val db: RepulseDatabase) : SessionRepository
 
     override suspend fun revisions(setId: SetId): List<SetEntry> = dao.revisions(setId.value).map { it.toModel() }
 
+    override suspend fun finishedSince(since: Instant): List<WorkoutSession> =
+        dao.finishedIdsSince(since.toEpochMilli()).mapNotNull { load(it) }
+
     override suspend fun lastRodLoad(exerciseId: ExerciseId): RodLoad? = dao.lastRodSet(exerciseId.value)?.rodsJson?.let { decodeRods(it) }
 }
 

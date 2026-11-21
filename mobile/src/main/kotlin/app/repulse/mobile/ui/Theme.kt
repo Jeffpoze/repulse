@@ -1,44 +1,93 @@
 package app.repulse.mobile.ui
 
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
-private val Lime = Color(0xFFB8F43A)
-private val DeepGreen = Color(0xFF07160E)
+/** Graphite and electric mint. Mint is reserved for primary actions and selected states. */
+object Palette {
+    val Graphite = Color(0xFF121416)
+    val Charcoal = Color(0xFF202428)
+    val CharcoalHigh = Color(0xFF282D32)
+    val CharcoalHighest = Color(0xFF30363C)
+    val Mint = Color(0xFF55E6B1)
+    val MintDeep = Color(0xFF0E3B2C)
+    val SoftWhite = Color(0xFFF2F4F5)
+    val Muted = Color(0xFFA3ABB2)
+    val Line = Color(0xFF394047)
+    val Coral = Color(0xFFFF777A)
+    /** The machine's tower colour, kept so the drawing looks like the real PR3000. */
+    val BowflexRed = Color(0xFFD23B3F)
+}
 
-private val Dark = darkColorScheme(
-    primary = Lime,
-    onPrimary = Color(0xFF0B2000),
-    primaryContainer = Color(0xFF2E5200),
-    onPrimaryContainer = Color(0xFFD6FF9C),
-    secondary = Color(0xFF9FD86A),
-    onSecondary = Color(0xFF0B2000),
-    background = DeepGreen,
-    onBackground = Color(0xFFE4EDDC),
-    surface = Color(0xFF0C1F15),
-    onSurface = Color(0xFFE4EDDC),
-    surfaceVariant = Color(0xFF1C3326),
-    onSurfaceVariant = Color(0xFFC2D1BF),
-    surfaceContainer = Color(0xFF10261A),
-    surfaceContainerHigh = Color(0xFF163022),
-    outline = Color(0xFF8B9C88),
+private val Scheme = darkColorScheme(
+    primary = Palette.Mint,
+    onPrimary = Color(0xFF032A1C),
+    primaryContainer = Palette.MintDeep,
+    onPrimaryContainer = Color(0xFFB4F7DD),
+    secondary = Color(0xFF9DB0BF),
+    onSecondary = Palette.Graphite,
+    secondaryContainer = Palette.CharcoalHighest,
+    onSecondaryContainer = Palette.SoftWhite,
+    tertiary = Palette.BowflexRed,
+    onTertiary = Color.White,
+    background = Palette.Graphite,
+    onBackground = Palette.SoftWhite,
+    surface = Palette.Graphite,
+    onSurface = Palette.SoftWhite,
+    surfaceVariant = Palette.Charcoal,
+    onSurfaceVariant = Palette.Muted,
+    surfaceContainerLowest = Color(0xFF0D0F10),
+    surfaceContainerLow = Color(0xFF1A1D20),
+    surfaceContainer = Palette.Charcoal,
+    surfaceContainerHigh = Palette.CharcoalHigh,
+    surfaceContainerHighest = Palette.CharcoalHighest,
+    outline = Palette.Line,
+    outlineVariant = Color(0xFF2A2F34),
+    error = Palette.Coral,
+    onError = Color(0xFF3B0809),
+    scrim = Color.Black,
 )
 
-private val Light = lightColorScheme(
-    primary = Color(0xFF3A6A00),
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFC8F58A),
-    onPrimaryContainer = Color(0xFF0E2000),
-    secondary = Color(0xFF4A6631),
-    background = Color(0xFFF7FBEF),
-    surface = Color(0xFFF7FBEF),
+private val base = Typography()
+
+private val Type = Typography(
+    displayLarge = base.displayLarge.copy(fontWeight = FontWeight.Black, letterSpacing = (-1).sp),
+    displayMedium = base.displayMedium.copy(fontWeight = FontWeight.Black, letterSpacing = (-0.5).sp),
+    displaySmall = base.displaySmall.copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp),
+    headlineLarge = base.headlineLarge.copy(fontWeight = FontWeight.Bold),
+    headlineMedium = base.headlineMedium.copy(fontWeight = FontWeight.Bold),
+    headlineSmall = base.headlineSmall.copy(fontWeight = FontWeight.Bold),
+    titleLarge = base.titleLarge.copy(fontWeight = FontWeight.Bold),
+    titleMedium = base.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+    titleSmall = base.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+    labelSmall = base.labelSmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 1.4.sp),
 )
+
+/** Tabular figures so live timers and counters don't jitter. */
+val NumberStyle = TextStyle(fontWeight = FontWeight.Black, fontFeatureSettings = "tnum", letterSpacing = (-0.5).sp)
 
 @Composable
 fun RepulseTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = if (isSystemInDarkTheme()) Dark else Light, content = content)
+    // Always dark: the app is used in a home gym and the palette is designed for it.
+    MaterialTheme(
+        colorScheme = Scheme,
+        typography = Type,
+        shapes = Shapes(
+            extraSmall = RoundedCornerShape(8.dp),
+            small = RoundedCornerShape(12.dp),
+            medium = RoundedCornerShape(18.dp),
+            large = RoundedCornerShape(24.dp),
+            extraLarge = RoundedCornerShape(32.dp),
+        ),
+        content = content,
+    )
 }

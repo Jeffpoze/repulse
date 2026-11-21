@@ -111,6 +111,9 @@ abstract class SessionDao {
     )
     abstract suspend fun latestSets(id: String): List<SetRevisionEntity>
 
+    @Query("SELECT id FROM session WHERE status = 'FINISHED' AND startedAtMs >= :sinceMs ORDER BY startedAtMs DESC")
+    abstract suspend fun finishedIdsSince(sinceMs: Long): List<String>
+
     @Query("SELECT * FROM set_revision WHERE setId = :setId ORDER BY revision")
     abstract suspend fun revisions(setId: String): List<SetRevisionEntity>
 
