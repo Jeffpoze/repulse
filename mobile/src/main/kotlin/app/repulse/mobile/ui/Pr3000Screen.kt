@@ -54,6 +54,7 @@ import app.repulse.core.model.ExerciseId
 import app.repulse.core.model.ExerciseKind
 import app.repulse.core.model.Measurement
 import app.repulse.core.model.Pr3000Station
+import app.repulse.core.model.PresetResult
 import app.repulse.core.model.RodId
 import app.repulse.core.model.RodInventory
 import app.repulse.core.model.RodMath
@@ -105,6 +106,21 @@ fun Pr3000Screen(nav: Navigator) {
     val station = stationKey?.let { runCatching { Pr3000Station.valueOf(it) }.getOrNull() }
     val selection = RodSelection(rodKeys.map { RodId(it) }.toSet())
     fun setSelection(s: RodSelection) { rodKeys = s.rodIds.map { it.value } }
+
+    var presetSession by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(active?.id, presets, inventory) {
+        val session = active ?: return@LaunchedEffect
+        if (session.routineId != Seed.Ids.PR3000_80_ROUTINE || session.liveSets.isNotEmpty() ||
+            presetSession == session.id.value || inventory.active(Side.LEFT).isEmpty() ||
+            inventory.active(Side.RIGHT).isEmpty()
+        ) return@LaunchedEffect
+        val preset = presets.firstOrNull { it.id == Seed.Ids.PRESET_50_30 } ?: return@LaunchedEffect
+        presetSession = session.id.value
+        if (selection.rodIds.isEmpty()) {
+            val result = RodMath.applyPreset(preset, inventory)
+            if (result is PresetResult.Applied) setSelection(result.selection)
+        }
+    }
 
     // Follow the session's current exercise when it changes (routine order, other screens).
     LaunchedEffect(active?.currentExerciseId) {
@@ -215,11 +231,15 @@ fun Pr3000Screen(nav: Navigator) {
                 selected = station,
                 floorSeated = exercise?.id == Seed.Ids.FLOOR_SEATED_ROW,
                 moving = moving,
+                rodsBySide = Side.entries.associateWith { side -> inventory.active(side).sortedByDescending { it.nominalLb } },
+                selectedRods = if (exercise?.kind == ExerciseKind.ROD_MACHINE) selection.rodIds else emptySet(),
+                onToggleRod = { setSelection(selection.toggle(it)) },
                 onSelect = ::selectStation,
                 onRods = if (exercise?.kind == ExerciseKind.ROD_MACHINE) {
                     { scope.launch { rodRequester.bringIntoView() } }
                 } else null,
             )
+            if (exercise?.kind == ExerciseKind.ROD_MACHINE) Hint("Tap a rod cap to toggle it. Rod banks shows each rating and both totals.")
             if (moving) Hint("Tempo preview · follow your own pace")
             if (station != null) {
                 SectionTitle("${station.title} exercises")

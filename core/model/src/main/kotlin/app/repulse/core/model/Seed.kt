@@ -5,7 +5,7 @@ package app.repulse.core.model
  * can edit or archive anything afterwards.
  */
 object Seed {
-    const val VERSION = 3
+    const val VERSION = 4
 
     /** Rest between sets on the Bowflex routine (also the app default). */
     const val PR3000_REST_SEC = 30
@@ -18,6 +18,7 @@ object Seed {
         val LEG_EXTENSION = ExerciseId("ex.pr3000.leg_extension")
         val PUSH_UP = ExerciseId("ex.bw.push_up")
         val WALL_PUSH_UP = ExerciseId("ex.bw.wall_push_up")
+        val PR3000_80_ROUTINE = RoutineId("routine.pr3000.eighty_per_side")
         val PR3000_ROUTINE = RoutineId("routine.pr3000.full_body")
         val PRESET_50_30 = PresetId("preset.pr3000.50_30")
     }
@@ -147,6 +148,18 @@ object Seed {
         Ids.PR3000_ROUTINE,
         PR3000_ROUTINE_NAME,
         listOf(Ids.CHEST_PRESS, Ids.SEATED_ROW, Ids.LAT_PULLDOWN, Ids.LEG_EXTENSION, Ids.WALL_PUSH_UP).map { RoutineEntry(it, restSec = PR3000_REST_SEC) },
+        builtIn = true,
+    )
+    val pr3000EightyRoutine = Routine(
+        Ids.PR3000_80_ROUTINE,
+        "Bowflex PR3000 · 80 lb per side",
+        listOf(
+            RoutineEntry(Ids.CHEST_PRESS, targetSets = 3, targetReps = 12, restSec = PR3000_REST_SEC),
+            RoutineEntry(Ids.FLOOR_SEATED_ROW, targetSets = 2, restSec = PR3000_REST_SEC),
+            RoutineEntry(Ids.LAT_PULLDOWN, targetSets = 2, restSec = PR3000_REST_SEC),
+            RoutineEntry(Ids.LEG_EXTENSION, targetSets = 2, restSec = PR3000_REST_SEC),
+            RoutineEntry(Ids.WALL_PUSH_UP, targetSets = 2, restSec = PR3000_REST_SEC),
+        ),
         builtIn = true,
     )
 }

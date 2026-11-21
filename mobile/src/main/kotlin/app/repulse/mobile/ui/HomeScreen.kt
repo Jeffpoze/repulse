@@ -118,6 +118,17 @@ fun HomeScreen(nav: Navigator) {
                             }
                         }
                     }
+                    if (active == null && routines.any { it.id == Seed.Ids.PR3000_80_ROUTINE }) {
+                        OutlinedButton(
+                            onClick = {
+                                scope.launch {
+                                    c.controller.startRoutine(Seed.Ids.PR3000_80_ROUTINE)
+                                    nav.go(Routes.PR3000)
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        ) { Text("Start 80 lb-per-side routine") }
+                    }
                     val sync by c.sync.status.collectAsStateWithLifecycle()
                     val watch = sync as? app.repulse.core.lansync.SyncStatus.Paired
                     if (watch?.connected == true) {
@@ -151,8 +162,6 @@ fun HomeScreen(nav: Navigator) {
                         StatTile("${i?.weekActiveMinutes ?: 0}", "min", "Active", Modifier.weight(1f))
                     }
                 }
-
-                if (i != null) ProgressPanel(i, exercises)
 
                 // Muscle coverage.
                 Panel {

@@ -32,19 +32,20 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 @Composable
-internal fun ProgressPanel(insights: Insights, exercises: List<Exercise>) {
-    val available = exercises.filter { !insights.exerciseProgress[it.id].isNullOrEmpty() }
+internal fun ProgressPanel(insights: Insights?, exercises: List<Exercise>) {
+    val progress = insights?.exerciseProgress.orEmpty()
+    val available = exercises.filter { !progress[it.id].isNullOrEmpty() }
     var exerciseKey by rememberSaveable { mutableStateOf<String?>(null) }
     var menu by rememberSaveable { mutableStateOf(false) }
     var showRods by rememberSaveable { mutableStateOf(false) }
     val exercise = available.firstOrNull { it.id.value == exerciseKey } ?: available.firstOrNull()
-    val sets = insights.exerciseProgress[exercise?.id].orEmpty().takeLast(7)
+    val sets = progress[exercise?.id].orEmpty().takeLast(7)
     var selectedIndex by rememberSaveable(exercise?.id?.value) { mutableStateOf(-1) }
 
     Panel {
         Eyebrow("Progress", accent = true)
         Text("Sets this week", style = MaterialTheme.typography.titleMedium)
-        ProgressBars(insights.dailySets, listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"))
+        ProgressBars(insights?.dailySets?.takeIf { it.size == 7 } ?: List(7) { 0 }, listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"))
         if (exercise == null) {
             Hint("Finish a workout with logged reps to see an exercise trend.")
         } else {

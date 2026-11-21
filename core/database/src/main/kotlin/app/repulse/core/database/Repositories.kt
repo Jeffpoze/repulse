@@ -157,9 +157,10 @@ object Seeder {
         db.catalogDao().insertExercisesIfAbsent(Seed.exercises.map { it.toEntity() })
         db.equipmentDao().insertRodsIfAbsent(Seed.stockRods.map { it.toEntity() })
         db.equipmentDao().insertPresetsIfAbsent(Seed.presets.map { it.toEntity() })
-        val routine = Seed.pr3000Routine
-        if (db.catalogDao().insertRoutineIfAbsent(routine.toEntity(System.currentTimeMillis())) != -1L) {
-            db.catalogDao().insertRoutineEntries(routine.entryEntities())
+        for (routine in listOf(Seed.pr3000Routine, Seed.pr3000EightyRoutine)) {
+            if (db.catalogDao().insertRoutineIfAbsent(routine.toEntity(System.currentTimeMillis())) != -1L) {
+                db.catalogDao().insertRoutineEntries(routine.entryEntities())
+            }
         }
         kv.put(KvEntity(KEY, Seed.VERSION.toString()))
     }
