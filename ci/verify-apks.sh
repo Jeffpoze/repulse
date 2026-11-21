@@ -4,6 +4,7 @@
 set -euo pipefail
 
 PHONE="$1"; WEAR="$2"; APP_ID="$3"; OUT="$4"; EXPECTED_CERT="${5:-}"
+SUFFIX="${6:--debug}"
 BT="${ANDROID_HOME}/build-tools/${BUILD_TOOLS_VERSION}"
 APKSIGNER="${BT}/apksigner"
 AAPT2="${BT}/aapt2"
@@ -45,8 +46,8 @@ P_CERT="$(cert "$PHONE")"; W_CERT="$(cert "$WEAR")"
 if [[ -n "$EXPECTED_CERT" && "$P_CERT" != "$EXPECTED_CERT" ]]; then fail "APKs are signed with $P_CERT, expected $EXPECTED_CERT"; fi
 
 mkdir -p "$OUT/phone" "$OUT/wear"
-cp "$PHONE" "$OUT/phone/repulse-phone-debug.apk"
-cp "$WEAR" "$OUT/wear/repulse-wear-debug.apk"
+cp "$PHONE" "$OUT/phone/repulse-phone${SUFFIX}.apk"
+cp "$WEAR" "$OUT/wear/repulse-wear${SUFFIX}.apk"
 
 write_meta() {
   local dir="$1" apk="$2"
@@ -60,11 +61,10 @@ commit: ${GITHUB_SHA:-unknown}
 run: ${GITHUB_SERVER_URL:-}/${GITHUB_REPOSITORY:-}/actions/runs/${GITHUB_RUN_ID:-}
 run_attempt: ${GITHUB_RUN_ATTEMPT:-}
 signing_cert_sha256: $P_CERT
-signing_note: Fixed REPULSE debug key (signing/README.md). Debug builds update in place over each other.
 META
 }
-write_meta "$OUT/phone" repulse-phone-debug.apk
-write_meta "$OUT/wear" repulse-wear-debug.apk
+write_meta "$OUT/phone" "repulse-phone${SUFFIX}.apk"
+write_meta "$OUT/wear" "repulse-wear${SUFFIX}.apk"
 
 {
   echo "PHONE_SHA256=$(cut -d' ' -f1 "$OUT/phone/SHA256SUMS.txt")"

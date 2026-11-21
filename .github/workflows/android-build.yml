@@ -131,37 +131,3 @@ jobs:
             echo
             echo "Debug builds share one key, so a newer APK installs over an older one and keeps its data."
           } >> "$GITHUB_STEP_SUMMARY"
-
-  publish-preview:
-    name: Publish installable preview
-    if: github.event_name == 'push' && github.ref == 'refs/heads/codex/repulse-preview'
-    needs: build
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      actions: read
-      contents: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-    steps:
-      - name: Download checksummed APKs from this run
-        run: |
-          set -euo pipefail
-          gh run download "$GITHUB_RUN_ID" --name repulse-phone-debug --dir phone
-          gh run download "$GITHUB_RUN_ID" --name repulse-wear-debug --dir watch
-          (cd phone && sha256sum -c SHA256SUMS.txt)
-          (cd watch && sha256sum -c SHA256SUMS.txt)
-          cat phone/SHA256SUMS.txt watch/SHA256SUMS.txt > SHA256SUMS.txt
-      - name: Publish prerelease
-        run: |
-          set -euo pipefail
-          tag="preview-${GITHUB_RUN_ID}"
-          if gh release view "$tag" >/dev/null 2>&1; then
-            echo "Release already published for this run."
-            exit 0
-          fi
-          gh release create "$tag" \
-            phone/repulse-phone-debug.apk watch/repulse-wear-debug.apk SHA256SUMS.txt \
-            --target "$GITHUB_SHA" --prerelease --title "REPULSE Preview · ${GITHUB_SHA:0:7}" \
-            --notes "Installable phone and Wear OS APKs for testing. These are debug-signed with the repository test key. Both devices should use the same release. Motion is a tempo preview. Physical device verification is pending."

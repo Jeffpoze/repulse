@@ -1,0 +1,74 @@
+name: Publish REPULSE release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: repulse-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: production
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          persist-credentials: false
+      - uses: gradle/actions/wrapper-validation@4d9f0ba0025fe599b4ebab900eb7f3a1d93ef4c2
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Compile, lint and test
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          version="${GITHUB_REF_NAME#v}"
+          grep -Fx "repulse.versionName=$version" gradle.properties
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
+          ./gradlew --no-daemon check :mobile:lintRelease :wear:lintRelease :mobile:assembleRelease :wear:assembleRelease
+      - name: Sign and verify phone and watch
+        env:
+          BUILD_TOOLS_VERSION: '36.0.0'
+          REPULSE_KEY_B64: ${{ secrets.REPULSE_KEYSTORE_B64 }}
+          REPULSE_STORE_PASSWORD: ${{ secrets.REPULSE_STORE_PASSWORD }}
+          REPULSE_KEY_PASSWORD: ${{ secrets.REPULSE_KEY_PASSWORD }}
+          REPULSE_KEY_ALIAS: ${{ vars.REPULSE_KEY_ALIAS }}
+          REPULSE_CERT: ${{ vars.REPULSE_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          : "${REPULSE_KEY_B64:?Configure the production signing key}"
+          : "${REPULSE_STORE_PASSWORD:?Configure the production keystore password}"
+          : "${REPULSE_KEY_PASSWORD:?Configure the production key password}"
+          : "${REPULSE_KEY_ALIAS:?Configure the production key alias}"
+          [[ "$REPULSE_CERT" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$REPULSE_CERT" != '2ffaea60b8956f2a64d889218d4992f20bc4ecc1f4eced5bf10ad382740256f0' ]]
+          umask 077
+          keystore="$(mktemp)"
+          trap 'rm -f "$keystore"' EXIT
+          printf '%s' "$REPULSE_KEY_B64" | base64 --decode > "$keystore"
+          bt="$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION"
+          for module in mobile wear; do
+            "$bt/zipalign" -P 16 -f 4 "$module/build/outputs/apk/release/$module-release-unsigned.apk" "$RUNNER_TEMP/$module-aligned.apk"
+            "$bt/apksigner" sign --ks "$keystore" --ks-key-alias "$REPULSE_KEY_ALIAS" \
+              --ks-pass env:REPULSE_STORE_PASSWORD --key-pass env:REPULSE_KEY_PASSWORD \
+              --out "$RUNNER_TEMP/$module-signed.apk" "$RUNNER_TEMP/$module-aligned.apk"
+          done
+          bash ci/verify-apks.sh "$RUNNER_TEMP/mobile-signed.apk" "$RUNNER_TEMP/wear-signed.apk" app.repulse dist "$REPULSE_CERT" -release
+      - name: Publish release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cat dist/phone/SHA256SUMS.txt dist/wear/SHA256SUMS.txt > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
+            dist/phone/repulse-phone-release.apk dist/wear/repulse-wear-release.apk SHA256SUMS.txt
