@@ -28,6 +28,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -73,7 +74,7 @@ fun Pr3000Screen(nav: Navigator) {
     val c = LocalContainer.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
-    fun say(msg: String) { scope.launch { snackbar.showSnackbar(msg) } }
+    fun say(msg: String) { scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(msg, withDismissAction = true, duration = SnackbarDuration.Short) } }
 
     val active by c.active.collectAsStateWithLifecycle()
     val exercises by c.exercises.collectAsStateWithLifecycle()
@@ -145,7 +146,7 @@ fun Pr3000Screen(nav: Navigator) {
             if (error != null) {
                 say(error)
             } else {
-                say("Set recorded: ${describe(Measurement(reps = reps.toIntOrNull(), rods = rods))}")
+                // No snackbar on success: it would cover Record set; the new set appears in the list.
                 if (settings.autoStartRest) c.controller.dispatch(session.id, WorkoutCommand.StartRest(settings.defaultRestSec))
             }
         }

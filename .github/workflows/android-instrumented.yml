@@ -20,7 +20,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [30, 35]
+        # 30 is the lowest supported version; 34 boots reliably on hosted runners (35 timed out).
+        api: [30, 34]
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
@@ -56,7 +57,7 @@ jobs:
           cores: 4
           ram-size: 4096M
           disable-animations: true
-          emulator-boot-timeout: 900
+          emulator-boot-timeout: 1200
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: ./gradlew --no-daemon :mobile:connectedDebugAndroidTest :core:database:connectedDebugAndroidTest
       - name: Upload reports
@@ -111,7 +112,7 @@ jobs:
           cores: 4
           ram-size: 4096M
           disable-animations: true
-          emulator-boot-timeout: 900
+          emulator-boot-timeout: 1200
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: ./gradlew --no-daemon :wear:connectedDebugAndroidTest
       - name: Upload reports

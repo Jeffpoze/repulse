@@ -174,11 +174,6 @@ private fun WorkoutScreen(
     var status by remember { mutableStateOf<String?>(null) }
     val focus = remember { FocusRequester() }
     var rotary by remember { mutableFloatStateOf(0f) }
-    var loaded by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        delay(500)
-        loaded = true
-    }
     LaunchedEffect(active == null) {
         if (active != null) {
             delay(100)
@@ -188,7 +183,12 @@ private fun WorkoutScreen(
 
     val s = active
     if (s == null) {
-        if (loaded) LaunchedEffect(Unit) { onNoSession() }
+        // Never pop the back stack from here: the session can still be loading, and popping an
+        // entry mid-transition crashes SwipeDismissableNavHost when the activity is destroyed.
+        Screen {
+            item { Text("No workout running", textAlign = TextAlign.Center) }
+            item { Chip(onClick = onNoSession, modifier = Modifier.fillMaxWidth(), label = { Text("Home") }) }
+        }
         return
     }
     val byId = exercises.associateBy { it.id }
