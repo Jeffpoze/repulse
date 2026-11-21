@@ -101,7 +101,7 @@ fun SessionDetailScreen(nav: Navigator, id: SessionId) {
             StatTile(formatDuration(s.clock.accumulatedMs / 1000), null, "Active time", Modifier.weight(1f))
             StatTile(s.endedAt?.let { formatDuration(Duration.between(s.startedAt, it).seconds) } ?: "–", null, "Elapsed time", Modifier.weight(1f))
         }
-        val samples by remember(s.id) { c.database.heartRateDao().observeSamples(s.id.value) }
+        val samples by remember(s.id) { c.heartRates.observeSamples(s.id) }
             .collectAsStateWithLifecycle(initialValue = emptyList())
         HeartRate.summarize(samples.map { HeartRateSample(Instant.ofEpochMilli(it.epochMs), it.bpm) })?.let { h ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

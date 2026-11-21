@@ -179,6 +179,8 @@ class AndroidWorkoutClock(context: Context) : WorkoutClock {
 class RoomHeartRateRepository(db: RepulseDatabase) : app.repulse.core.workout.HeartRateRepository {
     private val dao = db.heartRateDao()
 
+    fun observeSamples(sessionId: SessionId) = dao.observeSamples(sessionId.value)
+
     override suspend fun add(sessionId: SessionId, samples: List<app.repulse.core.model.HeartRateSample>) {
         val valid = samples.filter { it.bpm in app.repulse.core.model.HeartRate.PLAUSIBLE }
         if (valid.isNotEmpty()) dao.insert(valid.map { HeartRateSampleEntity(sessionId.value, it.at.toEpochMilli(), it.bpm) })
