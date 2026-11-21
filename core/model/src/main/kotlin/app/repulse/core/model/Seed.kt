@@ -1,0 +1,101 @@
+package app.repulse.core.model
+
+/**
+ * Built-in data with fixed IDs so the phone and watch agree without sync. Seeded once; the user
+ * can edit or archive anything afterwards.
+ */
+object Seed {
+    const val VERSION = 1
+
+    object Ids {
+        val CHEST_PRESS = ExerciseId("ex.pr3000.chest_press")
+        val SEATED_ROW = ExerciseId("ex.pr3000.seated_row")
+        val LAT_PULLDOWN = ExerciseId("ex.pr3000.lat_pulldown")
+        val LEG_EXTENSION = ExerciseId("ex.pr3000.leg_extension")
+        val WALL_PUSH_UP = ExerciseId("ex.bw.wall_push_up")
+        val PR3000_ROUTINE = RoutineId("routine.pr3000.full_body")
+        val PRESET_50_30 = PresetId("preset.pr3000.50_30")
+    }
+
+    const val PR3000_ROUTINE_NAME = "Bowflex PR3000 — Full Body"
+
+    val pr3000Exercises = listOf(
+        Exercise(
+            Ids.CHEST_PRESS, "Chest press", ExerciseKind.ROD_MACHINE, Pr3000Station.CHEST,
+            stationVerified = false, manualName = "Bench Press",
+            stationNote = "Manual: Bench Press (p. 19), seated with your back against the Seat Back Pad. Its set-up is shown only in pictures, so check the station on your machine.",
+            builtIn = true,
+        ),
+        Exercise(
+            Ids.SEATED_ROW, "Seated row", ExerciseKind.ROD_MACHINE, Pr3000Station.SEAT,
+            stationVerified = false, manualName = null,
+            stationNote = "The PR3000 manual has no seated row. Its nearest exercise is Crossover High Rear Delt Rows (p. 20). Check the station on your machine.",
+            builtIn = true,
+        ),
+        Exercise(
+            Ids.LAT_PULLDOWN, "Lat pulldown", ExerciseKind.ROD_MACHINE, Pr3000Station.UPPER_PULLEYS,
+            stationVerified = true, manualName = "Narrow Pulldowns with Handgrips",
+            stationNote = "Manual: Narrow Pulldowns with Handgrips (p. 24), using the Lat Cross Bar with Pulleys.",
+            builtIn = true,
+        ),
+        Exercise(
+            Ids.LEG_EXTENSION, "Leg extension", ExerciseKind.ROD_MACHINE, Pr3000Station.LEG_ATTACHMENT,
+            stationVerified = true, manualName = "Leg Extension",
+            stationNote = "Manual: Leg Extension (p. 28), using the Leg Attachment.",
+            builtIn = true,
+        ),
+    )
+
+    private fun ex(id: String, name: String, kind: ExerciseKind) = Exercise(ExerciseId(id), name, kind, builtIn = true)
+
+    val generalExercises = listOf(
+        Exercise(Ids.WALL_PUSH_UP, "Wall push-ups", ExerciseKind.BODYWEIGHT, builtIn = true),
+        ex("ex.bw.push_up", "Push-ups", ExerciseKind.BODYWEIGHT),
+        ex("ex.bw.pull_up", "Pull-ups", ExerciseKind.BODYWEIGHT),
+        ex("ex.bw.squat", "Bodyweight squats", ExerciseKind.BODYWEIGHT),
+        ex("ex.bw.lunge", "Lunges", ExerciseKind.BODYWEIGHT),
+        ex("ex.bw.crunch", "Crunches", ExerciseKind.BODYWEIGHT),
+        ex("ex.bw.dip", "Dips", ExerciseKind.BODYWEIGHT),
+        ex("ex.fw.back_squat", "Barbell back squat", ExerciseKind.EXTERNAL_WEIGHT),
+        ex("ex.fw.bench_press", "Barbell bench press", ExerciseKind.EXTERNAL_WEIGHT),
+        ex("ex.fw.deadlift", "Deadlift", ExerciseKind.EXTERNAL_WEIGHT),
+        ex("ex.fw.overhead_press", "Overhead press", ExerciseKind.EXTERNAL_WEIGHT),
+        ex("ex.fw.db_row", "Dumbbell row", ExerciseKind.EXTERNAL_WEIGHT),
+        ex("ex.fw.db_curl", "Dumbbell curl", ExerciseKind.EXTERNAL_WEIGHT),
+        ex("ex.fw.goblet_squat", "Goblet squat", ExerciseKind.EXTERNAL_WEIGHT),
+        ex("ex.fw.kb_swing", "Kettlebell swing", ExerciseKind.EXTERNAL_WEIGHT),
+        ex("ex.hold.plank", "Plank", ExerciseKind.TIMED_HOLD),
+        ex("ex.hold.side_plank", "Side plank", ExerciseKind.TIMED_HOLD),
+        ex("ex.hold.wall_sit", "Wall sit", ExerciseKind.TIMED_HOLD),
+        ex("ex.cardio.run", "Running", ExerciseKind.CARDIO),
+        ex("ex.cardio.walk", "Walking", ExerciseKind.CARDIO),
+        ex("ex.cardio.cycle", "Cycling", ExerciseKind.CARDIO),
+        ex("ex.cardio.row", "Rowing machine", ExerciseKind.CARDIO),
+        ex("ex.cardio.elliptical", "Elliptical", ExerciseKind.CARDIO),
+        ex("ex.cardio.jump_rope", "Jump rope", ExerciseKind.CARDIO),
+    )
+
+    val exercises: List<Exercise> get() = pr3000Exercises + generalExercises
+
+    /** Stock PR3000 rods per the manual (p. 8): per side one 5, two 10, one 30 and one 50 lb rod. */
+    val stockRods: List<Rod> = Side.entries.flatMap { side ->
+        val s = side.short
+        listOf(
+            Rod(RodId("rod.$s.5"), side, 5, 0),
+            Rod(RodId("rod.$s.10a"), side, 10, 1),
+            Rod(RodId("rod.$s.10b"), side, 10, 2),
+            Rod(RodId("rod.$s.30"), side, 30, 3),
+            Rod(RodId("rod.$s.50"), side, 50, 4),
+        )
+    }
+
+    val presets = listOf(RodPreset(Ids.PRESET_50_30, "50 + 30 lb per side", listOf(50, 30), listOf(50, 30)))
+
+    /** Targets stay unset until the owner chooses them. */
+    val pr3000Routine = Routine(
+        Ids.PR3000_ROUTINE,
+        PR3000_ROUTINE_NAME,
+        listOf(Ids.CHEST_PRESS, Ids.SEATED_ROW, Ids.LAT_PULLDOWN, Ids.LEG_EXTENSION, Ids.WALL_PUSH_UP).map { RoutineEntry(it) },
+        builtIn = true,
+    )
+}

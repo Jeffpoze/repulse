@@ -1,0 +1,303 @@
+@file:OptIn(ExperimentalLayoutApi::class)
+
+package app.repulse.mobile.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.repulse.core.model.Exercise
+import app.repulse.core.model.ExerciseId
+import app.repulse.core.model.ExerciseKind
+import app.repulse.core.model.Measurement
+import app.repulse.core.model.Pr3000Station
+import app.repulse.core.model.RodId
+import app.repulse.core.model.RodInventory
+import app.repulse.core.model.RodMath
+import app.repulse.core.model.RodSelection
+import app.repulse.core.model.Seed
+import app.repulse.core.model.SessionStatus
+import app.repulse.core.model.SetEntry
+import app.repulse.core.model.SetId
+import app.repulse.core.model.formatDuration
+import app.repulse.core.workout.ActiveTime
+import app.repulse.core.workout.Outcome
+import app.repulse.core.workout.UserSettings
+import app.repulse.core.workout.WorkoutCommand
+import kotlinx.coroutines.launch
+
+@Composable
+fun Pr3000Screen(nav: Navigator) {
+    val c = LocalContainer.current
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+    fun say(msg: String) { scope.launch { snackbar.showSnackbar(msg) } }
+
+    val active by c.controller.active.collectAsStateWithLifecycle(initialValue = null)
+    val exercises by c.catalog.observeExercises().collectAsStateWithLifecycle(initialValue = emptyList())
+    val inventory by c.equipment.observeInventory().collectAsStateWithLifecycle(initialValue = RodInventory(emptyList()))
+    val presets by c.equipment.observePresets().collectAsStateWithLifecycle(initialValue = emptyList())
+    val settings by c.settings.observe().collectAsStateWithLifecycle(initialValue = UserSettings())
+
+    var exerciseKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var stationKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var listMode by rememberSaveable { mutableStateOf(false) }
+    var rodKeys by rememberSaveable { mutableStateOf(listOf<String>()) }
+    var reps by rememberSaveable { mutableStateOf("") }
+    var editing by remember { mutableStateOf<SetEntry?>(null) }
+    var deleting by remember { mutableStateOf<SetEntry?>(null) }
+
+    val byId = remember(exercises) { exercises.associateBy { it.id } }
+    val machine = exercises.filter { it.station != null }
+    val offMachine = buildList {
+        byId[Seed.Ids.WALL_PUSH_UP]?.let { add(it) }
+        active?.exercises?.mapNotNull { byId[it.exerciseId] }?.filter { it.station == null && it.id != Seed.Ids.WALL_PUSH_UP }?.let { addAll(it) }
+    }
+    val exercise = exerciseKey?.let { byId[ExerciseId(it)] }
+    val station = stationKey?.let { runCatching { Pr3000Station.valueOf(it) }.getOrNull() }
+    val selection = RodSelection(rodKeys.map { RodId(it) }.toSet())
+    fun setSelection(s: RodSelection) { rodKeys = s.rodIds.map { it.value } }
+
+    // Follow the session's current exercise when it changes (routine order, other screens).
+    LaunchedEffect(active?.currentExerciseId) {
+        active?.currentExerciseId?.let { id ->
+            exerciseKey = id.value
+            byId[id]?.station?.let { stationKey = it.name }
+        }
+    }
+
+    val lastUsed by produceState<app.repulse.core.model.RodLoad?>(null, exercise?.id, active?.revision) {
+        value = exercise?.takeIf { it.kind == ExerciseKind.ROD_MACHINE }?.let { c.sessions.lastRodLoad(it.id) }
+    }
+
+    fun choose(e: Exercise) {
+        exerciseKey = e.id.value
+        e.station?.let { stationKey = it.name }
+        active?.let { s -> scope.launch { c.controller.dispatch(s.id, WorkoutCommand.AddExercise(e.id)).errorText()?.let(::say) } }
+    }
+
+    fun record() {
+        val e = exercise ?: return say("Choose an exercise first.")
+        val rods = if (e.kind == ExerciseKind.ROD_MACHINE) {
+            val invalid = RodMath.invalid(selection, inventory)
+            if (invalid.isNotEmpty()) {
+                setSelection(RodSelection(selection.rodIds - invalid))
+                return say("Some selected rods were retired. Check your selection.")
+            }
+            RodMath.snapshot(selection, inventory)
+        } else null
+        scope.launch {
+            val session = active ?: c.controller.start("Bowflex PR3000", null, listOf(e.id))
+            val outcome = c.controller.dispatch(
+                session.id,
+                WorkoutCommand.AddSet(SetId(c.controller.newSetId()), e.id, Measurement(reps = reps.toIntOrNull(), rods = rods)),
+            )
+            val error = outcome.errorText()
+            if (error != null) {
+                say(error)
+            } else {
+                say("Set recorded: ${describe(Measurement(reps = reps.toIntOrNull(), rods = rods))}")
+                if (settings.autoStartRest) c.controller.dispatch(session.id, WorkoutCommand.StartRest(settings.defaultRestSec))
+            }
+        }
+    }
+
+    RepulseScaffold(title = "Bowflex PR3000", onBack = { nav.back() }, snackbar = snackbar) {
+        // Session status.
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val s = active
+                if (s == null) {
+                    Text("No workout running", style = MaterialTheme.typography.titleMedium)
+                    Button(
+                        onClick = { scope.launch { c.controller.startRoutine(Seed.Ids.PR3000_ROUTINE) } },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Start saved routine") }
+                    Hint("Or choose a station and exercise below. The workout starts when you record the first set.")
+                } else {
+                    rememberTicker(1000)
+                    Text(s.title, style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        (if (s.status == SessionStatus.PAUSED) "Paused" else "Active") +
+                            " · ${formatDuration(ActiveTime.elapsedMs(s.clock, c.clock) / 1000)} · ${s.liveSets.size} sets",
+                    )
+                    if (s.exercises.isNotEmpty()) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            s.exercises.forEachIndexed { i, se ->
+                                val e = byId[se.exerciseId] ?: return@forEachIndexed
+                                val count = s.setsFor(se.exerciseId).size
+                                val current = i == s.currentIndex
+                                FilterChip(
+                                    selected = current,
+                                    onClick = { choose(e) },
+                                    label = { Text("${i + 1}. ${e.name}" + if (count > 0) " ($count)" else if (se.skipped) " (skipped)" else "") },
+                                    leadingIcon = if (current) {
+                                        { Icon(Icons.Filled.Check, null, Modifier.size(FilterChipDefaults.IconSize)) }
+                                    } else null,
+                                )
+                            }
+                        }
+                    }
+                    FilledTonalButton(onClick = { nav.go(Routes.WORKOUT) }) { Text("Workout overview & finish") }
+                }
+            }
+        }
+
+        // Choose by machine or by list: same actions, two presentations.
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = !listMode, onClick = { listMode = false }, label = { Text("Machine view") })
+            FilterChip(selected = listMode, onClick = { listMode = true }, label = { Text("Exercise list") })
+        }
+
+        if (!listMode) {
+            Pr3000Schematic(selected = station, onSelect = { stationKey = it.name })
+            SectionTitle("Stations")
+            Column(Modifier.selectableGroup()) {
+                for (s in Pr3000Station.entries) {
+                    SelectRow(
+                        selected = s == station,
+                        title = "${stationNumber(s)}. ${s.title}",
+                        subtitle = "Manual part: ${s.manualPart}",
+                        onClick = { stationKey = s.name },
+                    )
+                }
+            }
+            if (station != null) {
+                SectionTitle("${station.title} exercises")
+                val here = machine.filter { it.station == station }
+                if (here.isEmpty()) Hint("No exercises at this station yet. Add one under Exercises.")
+                Column(Modifier.selectableGroup()) {
+                    for (e in here) SelectRow(e.id == exercise?.id, e.name, e.manualName?.let { "Manual: $it" }, onClick = { choose(e) })
+                }
+            }
+            SectionTitle("Off the machine")
+            Column(Modifier.selectableGroup()) {
+                for (e in offMachine) SelectRow(e.id == exercise?.id, e.name, kindLabel(e), onClick = { choose(e) })
+            }
+        } else {
+            for (s in Pr3000Station.entries) {
+                val here = machine.filter { it.station == s }
+                if (here.isEmpty()) continue
+                SectionTitle("${stationNumber(s)}. ${s.title}")
+                Column(Modifier.selectableGroup()) {
+                    for (e in here) SelectRow(e.id == exercise?.id, e.name, e.manualName?.let { "Manual: $it" }, onClick = { choose(e) })
+                }
+            }
+            SectionTitle("Off the machine")
+            Column(Modifier.selectableGroup()) {
+                for (e in offMachine) SelectRow(e.id == exercise?.id, e.name, kindLabel(e), onClick = { choose(e) })
+            }
+        }
+
+        // Current exercise and set entry.
+        if (exercise != null) {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(exercise.name, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
+                    Text(kindLabel(exercise))
+                    exercise.stationNote?.let { Hint(it) }
+                    if (exercise.station != null && !exercise.stationVerified) Hint("Station not confirmed in the manual text.")
+                }
+            }
+            if (exercise.kind == ExerciseKind.ROD_MACHINE) {
+                RodBanks(inventory, selection, ::setSelection, presets, lastUsed, exercise.name, ::say)
+            } else if (exercise.kind != ExerciseKind.BODYWEIGHT) {
+                Hint("${exercise.kind.title} sets are logged on the workout screen.")
+            }
+            if (exercise.kind == ExerciseKind.ROD_MACHINE || exercise.kind == ExerciseKind.BODYWEIGHT) {
+                NumberStepper("Reps", reps, { reps = it })
+                Button(
+                    onClick = ::record,
+                    enabled = active?.status != SessionStatus.PAUSED,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                ) { Text("Record set") }
+                if (active?.status == SessionStatus.PAUSED) Hint("Resume the workout to record sets.")
+            } else {
+                OutlinedButton(onClick = { nav.go(Routes.WORKOUT) }) { Text("Open workout screen") }
+            }
+
+            active?.let { s ->
+                SectionTitle("This workout: ${exercise.name}")
+                SetList(s.setsFor(exercise.id), onEdit = { editing = it }, onDelete = { deleting = it })
+                RestCard(s, ::say)
+            }
+        } else {
+            Hint("Choose a station, then an exercise.")
+        }
+    }
+
+    editing?.let { set ->
+        val e = byId[set.exerciseId]
+        val s = active
+        if (e != null && s != null) {
+            EditSetDialog(set, e, settings, RodMath.snapshot(selection, inventory), onDismiss = { editing = null }) { m ->
+                scope.launch {
+                    val o = c.controller.dispatch(s.id, WorkoutCommand.AmendSet(set.id, m))
+                    o.errorText()?.let(::say) ?: run { editing = null }
+                }
+            }
+        }
+    }
+    deleting?.let { set ->
+        val s = active
+        if (s != null) {
+            ConfirmDialog("Delete set?", describe(set.measurement), "Delete", onConfirm = {
+                scope.launch { c.controller.dispatch(s.id, WorkoutCommand.DeleteSet(set.id)).errorText()?.let(::say) }
+            }, onDismiss = { deleting = null })
+        }
+    }
+}
+
+@Composable
+fun SelectRow(selected: Boolean, title: String, subtitle: String?, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .selectable(selected = selected, onClick = onClick, role = Role.RadioButton)
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = null)
+        Column(Modifier.padding(start = 8.dp)) {
+            Text(title, style = if (selected) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyLarge)
+            subtitle?.let { Hint(it) }
+        }
+    }
+}

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="repulse_background">#FF07160E</color>
+    <color name="repulse_lime">#FFB8F43A</color>
+    <color name="repulse_icon_background">#FF0A1F14</color>
+</resources>

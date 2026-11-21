@@ -1,0 +1,482 @@
+package app.repulse.wear
+
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.rotary.onRotaryScrollEvent
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
+import androidx.wear.compose.foundation.lazy.ScalingLazyListScope
+import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
+import androidx.wear.compose.material.Button
+import androidx.wear.compose.material.ButtonDefaults
+import androidx.wear.compose.material.Checkbox
+import androidx.wear.compose.material.Chip
+import androidx.wear.compose.material.ChipDefaults
+import androidx.wear.compose.material.ListHeader
+import androidx.wear.compose.material.MaterialTheme
+import androidx.wear.compose.material.PositionIndicator
+import androidx.wear.compose.material.Scaffold
+import androidx.wear.compose.material.Text
+import androidx.wear.compose.material.TimeText
+import androidx.wear.compose.material.ToggleChip
+import androidx.wear.compose.navigation.SwipeDismissableNavHost
+import androidx.wear.compose.navigation.composable
+import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
+import app.repulse.core.model.ExerciseKind
+import app.repulse.core.model.Measurement
+import app.repulse.core.model.MirrorPreview
+import app.repulse.core.model.PresetResult
+import app.repulse.core.model.RodId
+import app.repulse.core.model.RodInventory
+import app.repulse.core.model.RodLoad
+import app.repulse.core.model.RodMath
+import app.repulse.core.model.RodSelection
+import app.repulse.core.model.Seed
+import app.repulse.core.model.SessionStatus
+import app.repulse.core.model.SetId
+import app.repulse.core.model.Side
+import app.repulse.core.model.formatDuration
+import app.repulse.core.workout.ActiveTime
+import app.repulse.core.workout.Outcome
+import app.repulse.core.workout.RestPolicy
+import app.repulse.core.workout.UserSettings
+import app.repulse.core.workout.WorkoutCommand
+import app.repulse.core.workout.message
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+val LocalWear = staticCompositionLocalOf<WearContainer> { error("No WearContainer") }
+
+private object Dest {
+    const val HOME = "home"
+    const val WORKOUT = "workout"
+    const val RODS = "rods"
+    const val EXERCISES = "exercises"
+    const val CATALOG = "catalog"
+    const val FINISH = "finish"
+    const val HISTORY = "history"
+}
+
+@Composable
+fun WearApp() {
+    val nav = rememberSwipeDismissableNavController()
+    // Editing state shared by the workout and rod screens; saved across process recreation.
+    val rods = rememberSaveable { mutableStateOf(listOf<String>()) }
+    val reps = rememberSaveable { mutableStateOf(10) }
+    SwipeDismissableNavHost(navController = nav, startDestination = Dest.HOME) {
+        composable(Dest.HOME) { HomeScreen(onWorkout = { nav.navigate(Dest.WORKOUT) }, onHistory = { nav.navigate(Dest.HISTORY) }) }
+        composable(Dest.WORKOUT) {
+            WorkoutScreen(
+                rods = rods, reps = reps,
+                onRods = { nav.navigate(Dest.RODS) },
+                onExercises = { nav.navigate(Dest.EXERCISES) },
+                onFinish = { nav.navigate(Dest.FINISH) },
+                onNoSession = { nav.popBackStack(Dest.HOME, inclusive = false) },
+            )
+        }
+        composable(Dest.RODS) { RodScreen(rods, onDone = { nav.popBackStack() }) }
+        composable(Dest.EXERCISES) { ExercisesScreen(onPicked = { nav.popBackStack() }, onCatalog = { nav.navigate(Dest.CATALOG) }) }
+        composable(Dest.CATALOG) { CatalogScreen(onPicked = { nav.popBackStack(Dest.WORKOUT, inclusive = false) }) }
+        composable(Dest.FINISH) { FinishScreen(onDone = { nav.popBackStack(Dest.HOME, inclusive = false) }, onCancel = { nav.popBackStack() }) }
+        composable(Dest.HISTORY) { HistoryScreen() }
+    }
+}
+
+@Composable
+private fun Screen(content: ScalingLazyListScope.() -> Unit) {
+    val state = rememberScalingLazyListState()
+    Scaffold(timeText = { TimeText() }, positionIndicator = { PositionIndicator(scalingLazyListState = state) }) {
+        ScalingLazyColumn(state = state, modifier = Modifier.fillMaxWidth(), content = content)
+    }
+}
+
+@Composable
+private fun ticker(periodMs: Long): Long {
+    var t by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(periodMs) { while (true) { delay(periodMs); t++ } }
+    return t
+}
+
+@Composable
+private fun HomeScreen(onWorkout: () -> Unit, onHistory: () -> Unit) {
+    val c = LocalWear.current
+    val scope = rememberCoroutineScope()
+    val active by c.controller.active.collectAsStateWithLifecycle(initialValue = null)
+    Screen {
+        item { ListHeader { Text("REPULSE") } }
+        val s = active
+        if (s != null) {
+            item {
+                Chip(
+                    onClick = onWorkout, modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Resume") }, secondaryLabel = { Text(s.title, maxLines = 1) },
+                )
+            }
+        } else {
+            item {
+                Chip(
+                    onClick = { scope.launch { c.controller.startRoutine(Seed.Ids.PR3000_ROUTINE); onWorkout() } },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Bowflex PR3000") }, secondaryLabel = { Text("Start Full Body") },
+                )
+            }
+            item {
+                Chip(
+                    onClick = { scope.launch { c.controller.start("Workout", null, emptyList()); onWorkout() } },
+                    modifier = Modifier.fillMaxWidth(), colors = ChipDefaults.secondaryChipColors(),
+                    label = { Text("Empty workout") },
+                )
+            }
+        }
+        item { Chip(onClick = onHistory, modifier = Modifier.fillMaxWidth(), colors = ChipDefaults.secondaryChipColors(), label = { Text("History") }) }
+        item { Text("Offline on this watch. Phone sync isn't in this build.", style = MaterialTheme.typography.caption3, textAlign = TextAlign.Center) }
+    }
+}
+
+@Composable
+private fun WorkoutScreen(
+    rods: MutableState<List<String>>,
+    reps: MutableState<Int>,
+    onRods: () -> Unit,
+    onExercises: () -> Unit,
+    onFinish: () -> Unit,
+    onNoSession: () -> Unit,
+) {
+    val c = LocalWear.current
+    val scope = rememberCoroutineScope()
+    val active by c.controller.active.collectAsStateWithLifecycle(initialValue = null)
+    val exercises by c.catalog.observeExercises().collectAsStateWithLifecycle(initialValue = emptyList())
+    val inventory by c.equipment.observeInventory().collectAsStateWithLifecycle(initialValue = RodInventory(emptyList()))
+    val settings by c.settings.observe().collectAsStateWithLifecycle(initialValue = UserSettings())
+    var status by remember { mutableStateOf<String?>(null) }
+    val focus = remember { FocusRequester() }
+    var rotary by remember { mutableFloatStateOf(0f) }
+    var loaded by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(500)
+        loaded = true
+    }
+    LaunchedEffect(active == null) {
+        if (active != null) {
+            delay(100)
+            runCatching { focus.requestFocus() }
+        }
+    }
+
+    val s = active
+    if (s == null) {
+        if (loaded) LaunchedEffect(Unit) { onNoSession() }
+        return
+    }
+    val byId = exercises.associateBy { it.id }
+    val e = s.currentExerciseId?.let { byId[it] }
+    val selection = RodSelection(rods.value.map { RodId(it) }.toSet())
+    val tick = ticker(500)
+
+    val state = rememberScalingLazyListState()
+    Scaffold(timeText = { TimeText() }, positionIndicator = { PositionIndicator(scalingLazyListState = state) }) {
+        ScalingLazyColumn(
+            state = state,
+            // The crown/bezel adjusts reps here instead of scrolling; touch still scrolls.
+            rotaryScrollableBehavior = null,
+            modifier = Modifier
+                .fillMaxWidth()
+                .onRotaryScrollEvent { ev ->
+                    // Crown or bezel adjusts reps when an exercise uses reps.
+                    if (e?.kind?.usesReps != true) return@onRotaryScrollEvent false
+                    rotary += ev.verticalScrollPixels
+                    if (kotlin.math.abs(rotary) > 48f) {
+                        reps.value = (reps.value + if (rotary > 0) 1 else -1).coerceIn(1, 999)
+                        rotary = 0f
+                    }
+                    true
+                }
+                .focusRequester(focus)
+                .focusable(),
+        ) {
+            item {
+                Text(
+                    "${s.liveSets.size} sets · ${formatDuration(ActiveTime.elapsedMs(s.clock, c.clock) / 1000)}" + if (s.status == SessionStatus.PAUSED) " · paused" else "",
+                    style = MaterialTheme.typography.caption2,
+                )
+            }
+            item {
+                Chip(
+                    onClick = onExercises, modifier = Modifier.fillMaxWidth(),
+                    label = { Text(e?.name ?: "Choose exercise", maxLines = 2) },
+                    secondaryLabel = { Text("${s.currentIndex + 1}/${s.exercises.size} · ${e?.let { s.setsFor(it.id).size } ?: 0} sets · change") },
+                )
+            }
+            if (e != null && e.kind == ExerciseKind.ROD_MACHINE) {
+                item {
+                    val load = RodMath.snapshot(selection, inventory)
+                    Chip(
+                        onClick = onRods, modifier = Modifier.fillMaxWidth(), colors = ChipDefaults.secondaryChipColors(),
+                        label = { Text(if (load.isEmpty) "Set rods" else load.summary(), maxLines = 2) },
+                        secondaryLabel = { Text("Nominal ratings · edit") },
+                    )
+                }
+            }
+            if (e != null && e.kind.usesReps) {
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Button(onClick = { reps.value = (reps.value - 1).coerceAtLeast(1) }, modifier = Modifier.size(ButtonDefaults.SmallButtonSize).semantics { contentDescription = "Fewer reps" }) { Text("−") }
+                        Text("${reps.value} reps", style = MaterialTheme.typography.title3)
+                        Button(onClick = { reps.value = (reps.value + 1).coerceAtMost(999) }, modifier = Modifier.size(ButtonDefaults.SmallButtonSize).semantics { contentDescription = "More reps" }) { Text("+") }
+                    }
+                }
+                item {
+                    Chip(
+                        onClick = {
+                            val load = if (e.kind == ExerciseKind.ROD_MACHINE) RodMath.snapshot(selection, inventory) else null
+                            scope.launch {
+                                val o = c.controller.dispatch(s.id, WorkoutCommand.AddSet(SetId(c.controller.newSetId()), e.id, Measurement(reps = reps.value, rods = load)))
+                                status = (o as? Outcome.Rejected)?.error?.message() ?: "Logged ${reps.value} reps"
+                                if (o is Outcome.Ok && settings.autoStartRest) c.controller.dispatch(s.id, WorkoutCommand.StartRest(settings.defaultRestSec))
+                            }
+                        },
+                        enabled = s.status == SessionStatus.ACTIVE,
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Log set") },
+                    )
+                }
+            } else if (e != null) {
+                item { Text("Log ${e.kind.title.lowercase()} sets on the phone for now.", style = MaterialTheme.typography.caption3, textAlign = TextAlign.Center) }
+            }
+            status?.let { msg -> item { Text(msg, style = MaterialTheme.typography.caption2, textAlign = TextAlign.Center) } }
+            s.rest?.let { rest ->
+                item {
+                    val remaining = remember(tick, rest) { RestPolicy.remainingMs(rest, c.clock) }
+                    LaunchedEffect(rest, remaining == 0L) {
+                        if (RestPolicy.shouldAlert(rest, c.clock)) {
+                            val o = c.controller.dispatch(s.id, WorkoutCommand.MarkRestAlerted)
+                            if (o is Outcome.Ok && o.changed) c.vibrateRestDone()
+                        }
+                    }
+                    Chip(
+                        onClick = { scope.launch { c.controller.dispatch(s.id, WorkoutCommand.CancelRest) } },
+                        modifier = Modifier.fillMaxWidth(), colors = ChipDefaults.secondaryChipColors(),
+                        label = { Text(if (remaining == 0L) "Rest done" else "Rest ${formatDuration((remaining + 999) / 1000)}") },
+                        secondaryLabel = { Text(if (remaining == 0L) "Tap to dismiss" else "Tap to skip") },
+                    )
+                }
+            }
+            item {
+                Chip(
+                    onClick = { scope.launch { c.controller.dispatch(s.id, if (s.status == SessionStatus.PAUSED) WorkoutCommand.Resume else WorkoutCommand.Pause) } },
+                    modifier = Modifier.fillMaxWidth(), colors = ChipDefaults.secondaryChipColors(),
+                    label = { Text(if (s.status == SessionStatus.PAUSED) "Resume" else "Pause") },
+                )
+            }
+            item { Chip(onClick = onFinish, modifier = Modifier.fillMaxWidth(), colors = ChipDefaults.secondaryChipColors(), label = { Text("Finish workout") }) }
+        }
+    }
+}
+
+@Composable
+private fun RodScreen(rods: MutableState<List<String>>, onDone: () -> Unit) {
+    val c = LocalWear.current
+    val inventory by c.equipment.observeInventory().collectAsStateWithLifecycle(initialValue = RodInventory(emptyList()))
+    val presets by c.equipment.observePresets().collectAsStateWithLifecycle(initialValue = emptyList())
+    val active by c.controller.active.collectAsStateWithLifecycle(initialValue = null)
+    var side by rememberSaveable { mutableStateOf(Side.LEFT) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var pendingMirror by remember { mutableStateOf<MirrorPreview?>(null) }
+    var lastUsed by remember { mutableStateOf<RodLoad?>(null) }
+    val exerciseId = active?.currentExerciseId
+    LaunchedEffect(exerciseId) { lastUsed = exerciseId?.let { c.sessions.lastRodLoad(it) } }
+    val selection = RodSelection(rods.value.map { RodId(it) }.toSet())
+    fun set(sel: RodSelection) { rods.value = sel.rodIds.map { it.value } }
+
+    Screen {
+        item { ListHeader { Text("Rods: ${RodMath.snapshot(selection, inventory).summary()}", textAlign = TextAlign.Center) } }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (sd in Side.entries) {
+                    Chip(
+                        onClick = { side = sd },
+                        colors = if (side == sd) ChipDefaults.primaryChipColors() else ChipDefaults.secondaryChipColors(),
+                        label = { Text((if (side == sd) "✓ " else "") + "${sd.short} ${RodMath.nominalLb(selection, inventory, sd)}") },
+                    )
+                }
+            }
+        }
+        for (rod in inventory.active(side)) {
+            item {
+                val on = rod.id in selection
+                ToggleChip(
+                    checked = on,
+                    onCheckedChange = { set(selection.toggle(rod.id)) },
+                    label = { Text("${side.label} ${inventory.label(rod)}") },
+                    toggleControl = { Checkbox(checked = on) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+        pendingMirror?.let { p ->
+            item { Text("${p.from.other.label} lacks ${p.missingLb.joinToString { "$it lb" }}", textAlign = TextAlign.Center) }
+            item { Chip(onClick = { set(p.result); pendingMirror = null }, modifier = Modifier.fillMaxWidth(), label = { Text("Apply partial mirror") }) }
+        }
+        item {
+            Chip(
+                onClick = {
+                    val p = RodMath.mirrorPreview(selection, inventory, side)
+                    if (p.complete) set(p.result) else pendingMirror = p
+                },
+                modifier = Modifier.fillMaxWidth(), colors = ChipDefaults.secondaryChipColors(),
+                label = { Text("Mirror ${side.short} → ${side.other.short}") },
+            )
+        }
+        for (preset in presets) {
+            item {
+                Chip(
+                    onClick = {
+                        when (val r = RodMath.applyPreset(preset, inventory)) {
+                            is PresetResult.Applied -> { set(r.selection); message = "Applied ${preset.name}" }
+                            is PresetResult.Unavailable -> message = "Preset needs rods you don't have active"
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(), colors = ChipDefaults.secondaryChipColors(),
+                    label = { Text(preset.name) }, secondaryLabel = { Text(preset.describe()) },
+                )
+            }
+        }
+        lastUsed?.let { load ->
+            item {
+                Chip(
+                    onClick = { RodMath.fromLoad(load, inventory)?.let { set(it) } ?: run { message = "Last-used rods aren't all active" } },
+                    modifier = Modifier.fillMaxWidth(), colors = ChipDefaults.secondaryChipColors(),
+                    label = { Text("Use last") }, secondaryLabel = { Text(load.summary(), maxLines = 2) },
+                )
+            }
+        }
+        item { Chip(onClick = { set(RodMath.clear(selection, inventory, side)) }, modifier = Modifier.fillMaxWidth(), colors = ChipDefaults.secondaryChipColors(), label = { Text("Clear ${side.label.lowercase()}") }) }
+        message?.let { m -> item { Text(m, style = MaterialTheme.typography.caption2, textAlign = TextAlign.Center) } }
+        item { Chip(onClick = onDone, modifier = Modifier.fillMaxWidth(), label = { Text("Done") }) }
+        item { Text("Sides as seated, facing away from the rods. Nominal ratings only.", style = MaterialTheme.typography.caption3, textAlign = TextAlign.Center) }
+    }
+}
+
+@Composable
+private fun ExercisesScreen(onPicked: () -> Unit, onCatalog: () -> Unit) {
+    val c = LocalWear.current
+    val scope = rememberCoroutineScope()
+    val active by c.controller.active.collectAsStateWithLifecycle(initialValue = null)
+    val exercises by c.catalog.observeExercises().collectAsStateWithLifecycle(initialValue = emptyList())
+    val byId = exercises.associateBy { it.id }
+    val s = active ?: return
+    Screen {
+        item { ListHeader { Text("Exercises") } }
+        s.exercises.forEachIndexed { i, se ->
+            item {
+                Chip(
+                    onClick = { scope.launch { c.controller.dispatch(s.id, WorkoutCommand.SelectExercise(i)); onPicked() } },
+                    colors = if (i == s.currentIndex) ChipDefaults.primaryChipColors() else ChipDefaults.secondaryChipColors(),
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("${i + 1}. ${byId[se.exerciseId]?.name ?: "?"}", maxLines = 2) },
+                    secondaryLabel = { Text("${s.setsFor(se.exerciseId).size} sets" + if (se.skipped) " · skipped" else "") },
+                )
+            }
+        }
+        if (s.currentIndex in s.exercises.indices) {
+            item {
+                val skipped = s.exercises[s.currentIndex].skipped
+                Chip(
+                    onClick = { scope.launch { c.controller.dispatch(s.id, WorkoutCommand.SetSkipped(s.currentIndex, !skipped)) } },
+                    modifier = Modifier.fillMaxWidth(), colors = ChipDefaults.secondaryChipColors(),
+                    label = { Text(if (skipped) "Unskip current" else "Skip current") },
+                )
+            }
+        }
+        item { Chip(onClick = onCatalog, modifier = Modifier.fillMaxWidth(), label = { Text("Add exercise") }) }
+    }
+}
+
+@Composable
+private fun CatalogScreen(onPicked: () -> Unit) {
+    val c = LocalWear.current
+    val scope = rememberCoroutineScope()
+    val active by c.controller.active.collectAsStateWithLifecycle(initialValue = null)
+    val exercises by c.catalog.observeExercises().collectAsStateWithLifecycle(initialValue = emptyList())
+    val s = active ?: return
+    Screen {
+        item { ListHeader { Text("Add exercise") } }
+        for (e in exercises.filter { it.kind.usesReps }) {
+            item {
+                Chip(
+                    onClick = { scope.launch { c.controller.dispatch(s.id, WorkoutCommand.AddExercise(e.id)); onPicked() } },
+                    modifier = Modifier.fillMaxWidth(), colors = ChipDefaults.secondaryChipColors(),
+                    label = { Text(e.name, maxLines = 2) }, secondaryLabel = { Text(e.station?.title ?: e.kind.title) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FinishScreen(onDone: () -> Unit, onCancel: () -> Unit) {
+    val c = LocalWear.current
+    val scope = rememberCoroutineScope()
+    val active by c.controller.active.collectAsStateWithLifecycle(initialValue = null)
+    Screen {
+        item { ListHeader { Text("Finish workout?") } }
+        item { Text("${active?.liveSets?.size ?: 0} sets recorded", textAlign = TextAlign.Center) }
+        item {
+            Chip(
+                onClick = {
+                    val s = active
+                    scope.launch {
+                        // Repeated finishes are no-ops in the engine, so a double tap is harmless.
+                        if (s != null) c.controller.dispatch(s.id, WorkoutCommand.Finish)
+                        onDone()
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(), label = { Text("Finish") },
+            )
+        }
+        item { Chip(onClick = onCancel, modifier = Modifier.fillMaxWidth(), colors = ChipDefaults.secondaryChipColors(), label = { Text("Keep going") }) }
+    }
+}
+
+@Composable
+private fun HistoryScreen() {
+    val c = LocalWear.current
+    val rows by c.sessions.observeHistory().collectAsStateWithLifecycle(initialValue = emptyList())
+    Screen {
+        item { ListHeader { Text("History") } }
+        if (rows.isEmpty()) item { Text("No finished workouts yet", textAlign = TextAlign.Center) }
+        for (r in rows.take(30)) {
+            item {
+                Chip(
+                    onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth(), colors = ChipDefaults.secondaryChipColors(),
+                    label = { Text(r.title, maxLines = 1) },
+                    secondaryLabel = { Text("${r.setCount} sets · ${r.startedAt.atZone(java.time.ZoneId.systemDefault()).toLocalDate()}") },
+                )
+            }
+        }
+        item { Text("Edit history on the phone once sync ships.", style = MaterialTheme.typography.caption3, textAlign = TextAlign.Center) }
+    }
+}

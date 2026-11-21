@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Simplified vector of the REPULSE mark: lime R, pulse line and orbit arcs. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FF8EE33A"
+        android:strokeWidth="2.5"
+        android:strokeLineCap="round"
+        android:pathData="M31,38 A28,28 0 0,1 79,38" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FF8EE33A"
+        android:strokeWidth="2.5"
+        android:strokeLineCap="round"
+        android:pathData="M79,70 A28,28 0 0,1 31,70" />
+    <path
+        android:fillColor="#FFB8F43A"
+        android:fillType="evenOdd"
+        android:pathData="M40,34 H62 C70,34 75,39.5 75,46.5 C75,53 70.5,57.5 64.5,58.5 L75,74 H65.5 L55.5,59 H48 L42,74 H33 L45,46 L40,34 Z M50,41 L46.5,52 H61.5 C64.5,52 66.5,49.8 66.5,46.5 C66.5,43.2 64.5,41 61.5,41 Z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="2.6"
+        android:strokeLineJoin="round"
+        android:strokeLineCap="round"
+        android:pathData="M24,58 H41 L44.5,51 L48.5,65 L53,44 L56.5,57 H66" />
+</vector>

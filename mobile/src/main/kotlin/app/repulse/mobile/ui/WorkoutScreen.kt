@@ -1,0 +1,175 @@
+@file:OptIn(ExperimentalLayoutApi::class)
+
+package app.repulse.mobile.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.repulse.core.model.ExerciseKind
+import app.repulse.core.model.SessionStatus
+import app.repulse.core.model.SetEntry
+import app.repulse.core.model.SetId
+import app.repulse.core.model.formatDuration
+import app.repulse.core.workout.ActiveTime
+import app.repulse.core.workout.UserSettings
+import app.repulse.core.workout.WorkoutCommand
+import kotlinx.coroutines.launch
+
+@Composable
+fun WorkoutScreen(nav: Navigator) {
+    val c = LocalContainer.current
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+    fun say(msg: String) { scope.launch { snackbar.showSnackbar(msg) } }
+
+    val active by c.controller.active.collectAsStateWithLifecycle(initialValue = null)
+    val exercises by c.catalog.observeExercises().collectAsStateWithLifecycle(initialValue = emptyList())
+    val settings by c.settings.observe().collectAsStateWithLifecycle(initialValue = UserSettings())
+    val byId = remember(exercises) { exercises.associateBy { it.id } }
+
+    var picking by remember { mutableStateOf(false) }
+    var confirmFinish by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<SetEntry?>(null) }
+    var deleting by remember { mutableStateOf<SetEntry?>(null) }
+
+    RepulseScaffold(title = active?.title ?: "Workout", onBack = { nav.back() }, snackbar = snackbar) {
+        val s = active
+        if (s == null) {
+            Text("No workout running.", style = MaterialTheme.typography.titleMedium)
+            Button(onClick = { nav.home() }) { Text("Back to start") }
+            return@RepulseScaffold
+        }
+        fun send(cmd: WorkoutCommand) = scope.launch { c.controller.dispatch(s.id, cmd).errorText()?.let(::say) }
+
+        rememberTicker(1000)
+        val paused = s.status == SessionStatus.PAUSED
+        Text(
+            (if (paused) "Paused" else "Active") + " · ${formatDuration(ActiveTime.elapsedMs(s.clock, c.clock) / 1000)} · ${s.liveSets.size} sets",
+            style = MaterialTheme.typography.titleMedium,
+        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { send(if (paused) WorkoutCommand.Resume else WorkoutCommand.Pause) }) { Text(if (paused) "Resume" else "Pause") }
+            Button(onClick = { confirmFinish = true }) { Text("Finish workout") }
+        }
+
+        SectionTitle("Exercises")
+        if (s.exercises.isEmpty()) Hint("No exercises yet. Add one below.")
+        s.exercises.forEachIndexed { i, se ->
+            val e = byId[se.exerciseId]
+            val current = i == s.currentIndex
+            Card(
+                colors = if (current) CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer) else CardDefaults.cardColors(),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .selectable(selected = current, role = Role.Tab, onClick = { send(WorkoutCommand.SelectExercise(i)) }),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text((if (current) "▶ " else "") + "${i + 1}. ${e?.name ?: se.exerciseId.value}", style = MaterialTheme.typography.titleSmall)
+                            val count = s.setsFor(se.exerciseId).size
+                            Hint(listOfNotNull(e?.let { kindLabel(it) }, "$count sets", if (se.skipped) "skipped" else null).joinToString(" · "))
+                        }
+                    }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(enabled = i > 0, onClick = { send(WorkoutCommand.MoveExercise(i, i - 1)) }, modifier = Modifier.semantics { contentDescription = "Move ${e?.name} up" }) { Text("Up") }
+                        TextButton(enabled = i < s.exercises.lastIndex, onClick = { send(WorkoutCommand.MoveExercise(i, i + 1)) }, modifier = Modifier.semantics { contentDescription = "Move ${e?.name} down" }) { Text("Down") }
+                        TextButton(onClick = { send(WorkoutCommand.SetSkipped(i, !se.skipped)) }) { Text(if (se.skipped) "Unskip" else "Skip") }
+                    }
+                }
+            }
+        }
+        OutlinedButton(onClick = { picking = true }, enabled = s.status != SessionStatus.FINISHED) { Text("Add exercise") }
+
+        val e = s.currentExerciseId?.let { byId[it] }
+        if (e != null) {
+            SectionTitle("Log: ${e.name}")
+            if (e.kind == ExerciseKind.ROD_MACHINE) {
+                Hint("Power Rod sets are logged on the PR3000 screen, where you pick rods.")
+                Button(onClick = { nav.go(Routes.PR3000) }, modifier = Modifier.fillMaxWidth()) { Text("Open PR3000 controls") }
+            } else {
+                val form = remember(e.id) { SetFormState(weightUnit = settings.weightUnit) }
+                SetFields(e.kind, form)
+                Button(
+                    enabled = !paused,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                    onClick = {
+                        scope.launch {
+                            val m = form.toMeasurement(e.kind, null)
+                            val err = c.controller.dispatch(s.id, WorkoutCommand.AddSet(SetId(c.controller.newSetId()), e.id, m)).errorText()
+                            if (err != null) say(err) else {
+                                say("Set recorded: ${describe(m)}")
+                                if (settings.autoStartRest) c.controller.dispatch(s.id, WorkoutCommand.StartRest(settings.defaultRestSec))
+                            }
+                        }
+                    },
+                ) { Text("Record set") }
+            }
+            SetList(s.setsFor(e.id), onEdit = { editing = it }, onDelete = { deleting = it })
+        }
+        RestCard(s, ::say)
+
+        if (picking) {
+            ExercisePickerDialog(exercises, onPick = { ex -> picking = false; send(WorkoutCommand.AddExercise(ex.id)) }, onDismiss = { picking = false })
+        }
+        if (confirmFinish) {
+            ConfirmDialog(
+                "Finish workout?",
+                "${s.liveSets.size} sets recorded. You can still correct sets in History.",
+                "Finish",
+                onConfirm = {
+                    scope.launch {
+                        c.controller.dispatch(s.id, WorkoutCommand.Finish)
+                        nav.home()
+                        nav.go(Routes.session(s.id))
+                    }
+                },
+                onDismiss = { confirmFinish = false },
+            )
+        }
+        editing?.let { set ->
+            byId[set.exerciseId]?.let { ex ->
+                EditSetDialog(set, ex, settings, null, onDismiss = { editing = null }) { m ->
+                    scope.launch {
+                        val err = c.controller.dispatch(s.id, WorkoutCommand.AmendSet(set.id, m)).errorText()
+                        if (err != null) say(err) else editing = null
+                    }
+                }
+            }
+        }
+        deleting?.let { set ->
+            ConfirmDialog("Delete set?", describe(set.measurement), "Delete", onConfirm = { send(WorkoutCommand.DeleteSet(set.id)) }, onDismiss = { deleting = null })
+        }
+    }
+}
