@@ -15,7 +15,8 @@ for f in "$PHONE" "$WEAR"; do
 done
 
 badging() { "$AAPT2" dump badging "$1"; }
-field() { sed -n "s/.*$2='\([^']*\)'.*/\1/p" <<<"$1" | head -1; }
+# Leading space so "name" doesn't match "platformBuildVersionName".
+field() { sed -n "s/.* $2='\([^']*\)'.*/\1/p" <<<"$1" | head -1; }
 
 PB="$(badging "$PHONE")"; WB="$(badging "$WEAR")"
 P_ID="$(field "$(grep '^package:' <<<"$PB")" name)"
