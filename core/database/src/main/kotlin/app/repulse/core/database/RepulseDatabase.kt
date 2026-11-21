@@ -18,7 +18,7 @@ import androidx.room.RoomDatabase
         KvEntity::class,
         HeartRateSampleEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class RepulseDatabase : RoomDatabase() {

@@ -55,6 +55,9 @@ abstract class CatalogDao {
 
     @Query("UPDATE routine SET archived = 1, updatedAtMs = :now WHERE id = :id")
     abstract suspend fun archiveRoutine(id: String, now: Long)
+
+    @Query("UPDATE routine_entry SET restSec = :restSec WHERE routineId = :routineId AND restSec IS NULL")
+    abstract suspend fun setMissingRest(routineId: String, restSec: Int)
 }
 
 @Dao

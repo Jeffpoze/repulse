@@ -33,6 +33,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.repulse.core.model.progress
+import app.repulse.core.model.restSecFor
 import app.repulse.core.model.ExerciseKind
 import app.repulse.core.model.SessionStatus
 import app.repulse.core.model.SetEntry
@@ -116,11 +118,16 @@ fun WorkoutScreen(nav: Navigator) {
         val e = s.currentExerciseId?.let { byId[it] }
         if (e != null) {
             SectionTitle("Log: ${e.name}")
+            val index = s.currentIndex
+            s.exercises.getOrNull(index)?.let { se ->
+                SetProgressRow(s.progress(index)!!, se.targetReps)
+                TargetsEditor(se, settings.defaultRestSec) { sets, r, rest -> send(WorkoutCommand.SetTargets(index, sets, r, rest)) }
+            }
             if (e.kind == ExerciseKind.ROD_MACHINE) {
                 Hint("Power Rod sets are logged on the PR3000 screen, where you pick rods.")
                 Button(onClick = { nav.go(Routes.PR3000) }, modifier = Modifier.fillMaxWidth()) { Text("Open PR3000 controls") }
             } else {
-                val form = remember(e.id) { SetFormState(weightUnit = settings.weightUnit) }
+                val form = remember(e.id) { SetFormState(reps = s.exercises.getOrNull(s.currentIndex)?.targetReps?.toString().orEmpty(), weightUnit = settings.weightUnit) }
                 SetFields(e.kind, form)
                 Button(
                     enabled = !paused,
@@ -130,7 +137,7 @@ fun WorkoutScreen(nav: Navigator) {
                             val m = form.toMeasurement(e.kind, null)
                             val err = c.controller.dispatch(s.id, WorkoutCommand.AddSet(SetId(c.controller.newSetId()), e.id, m)).errorText()
                             if (err != null) say(err) else {
-                                if (settings.autoStartRest) c.controller.dispatch(s.id, WorkoutCommand.StartRest(settings.defaultRestSec))
+                                if (settings.autoStartRest) c.controller.dispatch(s.id, WorkoutCommand.StartRest(s.restSecFor(e.id, settings.defaultRestSec)))
                             }
                         }
                     },

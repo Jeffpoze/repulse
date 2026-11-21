@@ -103,7 +103,7 @@ class RoomSessionRepository(private val db: RepulseDatabase) : SessionRepository
     }
 
     override suspend fun save(session: WorkoutSession, appended: List<SetEntry>) {
-        val exercises = session.exercises.mapIndexed { i, e -> SessionExerciseEntity(session.id.value, i, e.exerciseId.value, e.skipped) }
+        val exercises = session.exercises.mapIndexed { i, e -> SessionExerciseEntity(session.id.value, i, e.exerciseId.value, e.skipped, e.targetSets, e.targetReps, e.restSec) }
         dao.saveAggregate(session.toEntity(), exercises, appended.map { it.toEntity() })
     }
 
@@ -119,7 +119,7 @@ class RoomSettingsRepository(private val db: RepulseDatabase) : SettingsReposito
     private val dao = db.kvDao()
 
     private fun parse(map: Map<String, String>) = UserSettings(
-        defaultRestSec = map[KEY_REST]?.toIntOrNull() ?: 90,
+        defaultRestSec = map[KEY_REST]?.toIntOrNull() ?: 30,
         autoStartRest = map[KEY_AUTO_REST]?.toBooleanStrictOrNull() ?: true,
         weightUnit = map[KEY_UNIT]?.let { runCatching { WeightUnit.valueOf(it) }.getOrNull() } ?: WeightUnit.LB,
     )
@@ -150,6 +150,10 @@ object Seeder {
         val kv = db.kvDao()
         val version = kv.get(KEY)?.toIntOrNull() ?: 0
         if (version >= Seed.VERSION) return@withTransaction
+        if (version in 1..2) {
+            // Existing installs: 30-second rest on the built-in routine, only where none was chosen.
+            db.catalogDao().setMissingRest(Seed.Ids.PR3000_ROUTINE.value, Seed.PR3000_REST_SEC)
+        }
         db.catalogDao().insertExercisesIfAbsent(Seed.exercises.map { it.toEntity() })
         db.equipmentDao().insertRodsIfAbsent(Seed.stockRods.map { it.toEntity() })
         db.equipmentDao().insertPresetsIfAbsent(Seed.presets.map { it.toEntity() })

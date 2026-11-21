@@ -5,6 +5,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.platform.LocalContext
+import app.repulse.core.model.progress
+import app.repulse.core.model.restSecFor
 import app.repulse.core.model.HeartRate
 import app.repulse.core.model.HeartRateSummary
 import app.repulse.core.model.SessionId
@@ -209,6 +211,10 @@ private fun WorkoutScreen(
             runCatching { focus.requestFocus() }
         }
     }
+    // Pre-fill reps from the current exercise's target when the exercise changes.
+    LaunchedEffect(active?.currentExerciseId) {
+        active?.let { s -> s.exercises.getOrNull(s.currentIndex)?.targetReps?.let { reps.value = it } }
+    }
 
     val s = active
     if (s == null) {
@@ -257,7 +263,7 @@ private fun WorkoutScreen(
                 Chip(
                     onClick = onExercises, modifier = Modifier.fillMaxWidth(),
                     label = { Text(e?.name ?: "Choose exercise", maxLines = 2) },
-                    secondaryLabel = { Text("${s.currentIndex + 1}/${s.exercises.size} · ${e?.let { s.setsFor(it.id).size } ?: 0} sets · change") },
+                    secondaryLabel = { Text(watchProgressLabel(s)) },
                 )
             }
             if (e != null && e.kind == ExerciseKind.ROD_MACHINE) {
@@ -285,7 +291,7 @@ private fun WorkoutScreen(
                             scope.launch {
                                 val o = c.controller.dispatch(s.id, WorkoutCommand.AddSet(SetId(c.controller.newSetId()), e.id, Measurement(reps = reps.value, rods = load)))
                                 status = (o as? Outcome.Rejected)?.error?.message() ?: "Logged ${reps.value} reps"
-                                if (o is Outcome.Ok && settings.autoStartRest) c.controller.dispatch(s.id, WorkoutCommand.StartRest(settings.defaultRestSec))
+                                if (o is Outcome.Ok && settings.autoStartRest) c.controller.dispatch(s.id, WorkoutCommand.StartRest(s.restSecFor(e.id, settings.defaultRestSec)))
                             }
                         },
                         enabled = s.status == SessionStatus.ACTIVE,
@@ -558,4 +564,16 @@ private fun heartRateSummary(id: SessionId?, refresh: Any? = null): HeartRateSum
     val c = LocalWear.current
     val summary by produceState<HeartRateSummary?>(null, id, refresh) { value = id?.let { c.heartRates.summary(it) } }
     return summary
+}
+
+/** "Set 2 of 3 · 10 reps" for the current exercise, or a plain count without a target. */
+private fun watchProgressLabel(s: app.repulse.core.model.WorkoutSession): String {
+    val p = s.progress(s.currentIndex) ?: return "Choose an exercise"
+    val se = s.exercises[s.currentIndex]
+    val sets = when {
+        p.target == null -> "${p.done} sets"
+        p.complete -> "All ${p.target} sets done"
+        else -> "Set ${p.next} of ${p.target}"
+    }
+    return listOfNotNull(sets, se.targetReps?.let { "$it reps" }, "tap to change").joinToString(" · ")
 }

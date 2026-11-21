@@ -38,13 +38,23 @@ class MigrationTest {
         db.close()
         SQLiteDatabase.openDatabase(context.getDatabasePath(name).path, null, SQLiteDatabase.OPEN_READWRITE).use { raw ->
             raw.execSQL("DROP TABLE heart_rate_sample")
+            // session_exercise exactly as Room created it before v3 (from schemas/2.json).
+            raw.execSQL(
+                "CREATE TABLE `se_v1` (`sessionId` TEXT NOT NULL, `position` INTEGER NOT NULL, `exerciseId` TEXT NOT NULL, " +
+                    "`skipped` INTEGER NOT NULL, PRIMARY KEY(`sessionId`, `position`), FOREIGN KEY(`sessionId`) " +
+                    "REFERENCES `session`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+            )
+            raw.execSQL("INSERT INTO se_v1 SELECT sessionId, position, exerciseId, skipped FROM session_exercise")
+            raw.execSQL("DROP TABLE session_exercise")
+            raw.execSQL("ALTER TABLE se_v1 RENAME TO session_exercise")
             raw.version = 1
         }
 
-        // Reopening runs MIGRATION_1_2; Room then validates the schema against the entities.
+        // Reopening runs MIGRATION_1_2 and MIGRATION_2_3; Room then validates the schema.
         db = open()
         val reloaded = RoomSessionRepository(db).session(s.id)!!
         assertEquals(12, reloaded.liveSets.single().measurement.reps)
+        assertEquals(null, reloaded.exercises.single().targetSets)
         val hr = RoomHeartRateRepository(db)
         hr.add(s.id, listOf(HeartRateSample(Instant.ofEpochMilli(1000), 120), HeartRateSample(Instant.ofEpochMilli(2000), 0)))
         assertEquals(1, hr.summary(s.id)!!.count)

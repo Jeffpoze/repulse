@@ -47,6 +47,8 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.repulse.core.model.progress
+import app.repulse.core.model.restSecFor
 import app.repulse.core.model.Exercise
 import app.repulse.core.model.ExerciseId
 import app.repulse.core.model.ExerciseKind
@@ -108,6 +110,8 @@ fun Pr3000Screen(nav: Navigator) {
         active?.currentExerciseId?.let { id ->
             exerciseKey = id.value
             stationKey = byId[id]?.station?.name
+            // Pre-fill reps from this exercise's target, if it has one.
+            active?.exercises?.firstOrNull { it.exerciseId == id }?.targetReps?.let { reps = it.toString() }
         }
     }
 
@@ -147,7 +151,7 @@ fun Pr3000Screen(nav: Navigator) {
                 say(error)
             } else {
                 // No snackbar on success: it would cover Record set; the new set appears in the list.
-                if (settings.autoStartRest) c.controller.dispatch(session.id, WorkoutCommand.StartRest(settings.defaultRestSec))
+                if (settings.autoStartRest) c.controller.dispatch(session.id, WorkoutCommand.StartRest(session.restSecFor(e.id, settings.defaultRestSec)))
             }
         }
     }
@@ -258,8 +262,15 @@ fun Pr3000Screen(nav: Navigator) {
                     Text(exercise.name, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
                     TagRow(app.repulse.core.model.Muscles.of(exercise.id).map { it.title }, accent = true)
                     active?.let { s ->
-                        val done = s.setsFor(exercise.id)
-                        if (done.isNotEmpty()) Text("${done.size} sets this workout", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        val index = s.exercises.indexOfFirst { it.exerciseId == exercise.id }
+                        if (index >= 0) {
+                            val se = s.exercises[index]
+                            SetProgressRow(s.progress(index)!!, se.targetReps)
+                            TargetsEditor(se, settings.defaultRestSec) { sets, r, rest ->
+                                scope.launch { c.controller.dispatch(s.id, WorkoutCommand.SetTargets(index, sets, r, rest)).errorText()?.let(::say) }
+                                if (r != null && r != se.targetReps) reps = r.toString()
+                            }
+                        }
                     }
                     if (exercise.id == Seed.Ids.FLOOR_SEATED_ROW) {
                         Text("Position: seated on the floor", style = MaterialTheme.typography.labelLarge)

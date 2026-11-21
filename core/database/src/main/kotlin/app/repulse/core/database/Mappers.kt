@@ -146,7 +146,7 @@ internal fun SessionEntity.toModel(exercises: List<SessionExerciseEntity>, sets:
         startOffsetSeconds = startOffsetSec,
         endedAt = endedAtMs?.let { Instant.ofEpochMilli(it) },
         endOffsetSeconds = endOffsetSec,
-        exercises = exercises.sortedBy { it.position }.map { SessionExercise(ExerciseId(it.exerciseId), it.skipped) },
+        exercises = exercises.sortedBy { it.position }.map { SessionExercise(ExerciseId(it.exerciseId), it.skipped, it.targetSets, it.targetReps, it.restSec) },
         currentIndex = currentIndex,
         sets = sets.map { it.toModel() },
         rest = rest,
