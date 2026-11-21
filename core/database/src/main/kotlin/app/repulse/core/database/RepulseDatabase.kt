@@ -27,6 +27,7 @@ abstract class RepulseDatabase : RoomDatabase() {
     abstract fun sessionDao(): SessionDao
     abstract fun kvDao(): KvDao
     abstract fun heartRateDao(): HeartRateDao
+    abstract fun syncDao(): SyncDao
 
     companion object {
         const val NAME = "repulse.db"

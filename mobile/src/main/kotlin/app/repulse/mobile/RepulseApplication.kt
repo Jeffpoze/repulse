@@ -8,7 +8,10 @@ import app.repulse.core.database.RoomCatalogRepository
 import app.repulse.core.database.RoomEquipmentRepository
 import app.repulse.core.database.RoomSessionRepository
 import app.repulse.core.database.RoomSettingsRepository
+import app.repulse.core.database.RoomHeartRateRepository
 import app.repulse.core.database.Seeder
+import app.repulse.core.database.SyncStore
+import app.repulse.core.lansync.PhoneSyncServer
 import app.repulse.core.model.Exercise
 import app.repulse.core.model.RodInventory
 import app.repulse.core.model.RodPreset
@@ -41,6 +44,11 @@ class AppContainer(context: Context) {
     val sessions = RoomSessionRepository(database)
     val settings = RoomSettingsRepository(database)
     val controller = WorkoutController(sessions, catalog, clock)
+    private val appContext = context.applicationContext
+    val heartRates = RoomHeartRateRepository(database)
+    val syncStore = SyncStore(database)
+    /** Home Wi-Fi sync with the paired watch (local network only). */
+    val sync by lazy { PhoneSyncServer(appContext, syncStore, scope) }
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     // Shared, app-lifetime streams so screens never re-subscribe on recomposition.
@@ -63,6 +71,7 @@ class AppContainer(context: Context) {
 
     init {
         scope.launch { Seeder.ensureSeeded(database) }
+        sync.start()
     }
 }
 

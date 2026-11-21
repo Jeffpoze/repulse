@@ -89,6 +89,7 @@ private object Dest {
     const val CATALOG = "catalog"
     const val FINISH = "finish"
     const val HISTORY = "history"
+    const val SYNC = "sync"
 }
 
 @Composable
@@ -106,6 +107,12 @@ fun WearApp() {
     val askForHeartRate = { permissions.launch(arrayOf(heartRatePermission(), Manifest.permission.POST_NOTIFICATIONS)) }
     // Whenever a workout is open (including after the process was recreated), keep the service up.
     LaunchedEffect(active?.id) { if (active != null) WorkoutService.ensureRunning(context) }
+    // A workout started from the phone opens here.
+    LaunchedEffect(Unit) {
+        c.sync.remoteStarts.collect {
+            if (nav.currentDestination?.route != Dest.WORKOUT) nav.navigate(Dest.WORKOUT)
+        }
+    }
 
     SwipeDismissableNavHost(navController = nav, startDestination = Dest.HOME) {
         composable(Dest.HOME) {
@@ -115,6 +122,7 @@ fun WearApp() {
                     nav.navigate(Dest.WORKOUT)
                 },
                 onHistory = { nav.navigate(Dest.HISTORY) },
+                onSync = { nav.navigate(Dest.SYNC) },
             )
         }
         composable(Dest.WORKOUT) {
@@ -132,11 +140,12 @@ fun WearApp() {
         composable(Dest.CATALOG) { CatalogScreen(onPicked = { nav.popBackStack(Dest.WORKOUT, inclusive = false) }) }
         composable(Dest.FINISH) { FinishScreen(onDone = { nav.popBackStack(Dest.HOME, inclusive = false) }, onCancel = { nav.popBackStack() }) }
         composable(Dest.HISTORY) { HistoryScreen() }
+        composable(Dest.SYNC) { SyncScreen() }
     }
 }
 
 @Composable
-private fun Screen(content: ScalingLazyListScope.() -> Unit) {
+internal fun Screen(content: ScalingLazyListScope.() -> Unit) {
     val state = rememberScalingLazyListState()
     Scaffold(timeText = { TimeText() }, positionIndicator = { PositionIndicator(scalingLazyListState = state) }) {
         ScalingLazyColumn(state = state, modifier = Modifier.fillMaxWidth(), content = content)
@@ -151,7 +160,8 @@ private fun ticker(periodMs: Long): Long {
 }
 
 @Composable
-private fun HomeScreen(onWorkout: () -> Unit, onHistory: () -> Unit) {
+private fun HomeScreen(onWorkout: () -> Unit, onHistory: () -> Unit, onSync: () -> Unit) {
+    val syncStatus by LocalWear.current.sync.status.collectAsStateWithLifecycle()
     val c = LocalWear.current
     val scope = rememberCoroutineScope()
     val active by c.active.collectAsStateWithLifecycle()
@@ -182,7 +192,8 @@ private fun HomeScreen(onWorkout: () -> Unit, onHistory: () -> Unit) {
             }
         }
         item { Chip(onClick = onHistory, modifier = Modifier.fillMaxWidth(), colors = ChipDefaults.secondaryChipColors(), label = { Text("History") }) }
-        item { Text("Offline on this watch. Phone sync isn't in this build.", style = MaterialTheme.typography.caption3, textAlign = TextAlign.Center) }
+        syncChip(syncStatus, onSync)
+        item { Text("Works offline. Syncs with your phone on home Wi-Fi.", style = MaterialTheme.typography.caption3, textAlign = TextAlign.Center) }
     }
 }
 
@@ -489,6 +500,7 @@ private fun FinishScreen(onDone: () -> Unit, onCancel: () -> Unit) {
                     scope.launch {
                         // Repeated finishes are no-ops in the engine, so a double tap is harmless.
                         if (s != null) c.controller.dispatch(s.id, WorkoutCommand.Finish)
+                        c.sync.syncSoon()
                         onDone()
                     }
                 },
@@ -522,7 +534,7 @@ private fun HistoryScreen() {
                 )
             }
         }
-        item { Text("Edit history on the phone once sync ships.", style = MaterialTheme.typography.caption3, textAlign = TextAlign.Center) }
+        item { Text("Edit history on the phone; changes sync back.", style = MaterialTheme.typography.caption3, textAlign = TextAlign.Center) }
     }
 }
 

@@ -9,6 +9,9 @@ import app.repulse.core.database.RepulseDatabase
 import app.repulse.core.database.RoomCatalogRepository
 import app.repulse.core.database.RoomEquipmentRepository
 import app.repulse.core.database.RoomHeartRateRepository
+import app.repulse.core.database.SyncStore
+import app.repulse.core.lansync.WatchSyncClient
+import app.repulse.core.model.RoutineId
 import app.repulse.core.database.RoomSessionRepository
 import app.repulse.core.database.RoomSettingsRepository
 import app.repulse.core.database.Seeder
@@ -50,6 +53,16 @@ class WearContainer(context: Context) {
     private val appContext = context.applicationContext
     val heartRates = RoomHeartRateRepository(database)
     val heartRate = HeartRateMonitor(appContext, scope, heartRates)
+    val syncStore = SyncStore(database)
+
+    /** Home Wi-Fi sync with the paired phone. The phone can start a routine here. */
+    val sync = WatchSyncClient(appContext, syncStore, scope) { routineId ->
+        when {
+            sessions.active() != null -> "A workout is already running on the watch"
+            controller.startRoutine(RoutineId(routineId)) == null -> "That routine isn't on the watch yet. Sync first."
+            else -> null
+        }
+    }
 
     init {
         scope.launch { Seeder.ensureSeeded(database) }
