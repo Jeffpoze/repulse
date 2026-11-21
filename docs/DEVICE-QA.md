@@ -34,7 +34,11 @@ Record for every run: the device, its Android / Wear OS / One UI version, the AP
 - [ ] Reps with the bezel and with −/+. Log set. Rest starts and vibrates once at zero.
 - [ ] Switch exercise, skip, add exercise. Finish; the workout appears in watch History.
 - [ ] Kill the app mid-workout and reopen: the workout and rest are recovered.
-- [ ] Screen off during rest: the alert is **not guaranteed in this build**; note what happens.
+- [ ] Grant heart rate when asked: a live bpm appears within about 30 s; "—" while measuring, never 0.
+- [ ] Screen off during rest (permission granted): one vibration at zero; the Ongoing Activity icon reopens the workout.
+- [ ] Deny heart rate: logging still works and "Enable heart rate" is offered.
+- [ ] Start a Samsung Health workout first: REPULSE says another app is tracking and does not take over.
+- [ ] Finish: average and max heart rate show on the finish screen and in watch history.
 
 ## Results
 

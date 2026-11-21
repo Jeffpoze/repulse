@@ -1,5 +1,14 @@
 package app.repulse.wear
 
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.platform.LocalContext
+import app.repulse.core.model.HeartRate
+import app.repulse.core.model.HeartRateSummary
+import app.repulse.core.model.SessionId
+import java.time.Instant
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -86,11 +95,30 @@ fun WearApp() {
     // Editing state shared by the workout and rod screens; saved across process recreation.
     val rods = rememberSaveable { mutableStateOf(listOf<String>()) }
     val reps = rememberSaveable { mutableStateOf(10) }
+    val context = LocalContext.current
+    val c = LocalWear.current
+    val active by c.active.collectAsStateWithLifecycle()
+    val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+        if (granted[heartRatePermission()] == true) WorkoutService.ensureRunning(context)
+    }
+    val askForHeartRate = { permissions.launch(arrayOf(heartRatePermission(), Manifest.permission.POST_NOTIFICATIONS)) }
+    // Whenever a workout is open (including after the process was recreated), keep the service up.
+    LaunchedEffect(active?.id) { if (active != null) WorkoutService.ensureRunning(context) }
+
     SwipeDismissableNavHost(navController = nav, startDestination = Dest.HOME) {
-        composable(Dest.HOME) { HomeScreen(onWorkout = { nav.navigate(Dest.WORKOUT) }, onHistory = { nav.navigate(Dest.HISTORY) }) }
+        composable(Dest.HOME) {
+            HomeScreen(
+                onWorkout = {
+                    if (!hasHeartRatePermission(context)) askForHeartRate()
+                    nav.navigate(Dest.WORKOUT)
+                },
+                onHistory = { nav.navigate(Dest.HISTORY) },
+            )
+        }
         composable(Dest.WORKOUT) {
             WorkoutScreen(
                 rods = rods, reps = reps,
+                onEnableHeartRate = askForHeartRate,
                 onRods = { nav.navigate(Dest.RODS) },
                 onExercises = { nav.navigate(Dest.EXERCISES) },
                 onFinish = { nav.navigate(Dest.FINISH) },
@@ -160,6 +188,7 @@ private fun HomeScreen(onWorkout: () -> Unit, onHistory: () -> Unit) {
 private fun WorkoutScreen(
     rods: MutableState<List<String>>,
     reps: MutableState<Int>,
+    onEnableHeartRate: () -> Unit,
     onRods: () -> Unit,
     onExercises: () -> Unit,
     onFinish: () -> Unit,
@@ -217,6 +246,7 @@ private fun WorkoutScreen(
                 .focusRequester(focus)
                 .focusable(),
         ) {
+            item { HeartRateItem(onEnableHeartRate) }
             item {
                 Text(
                     "${s.liveSets.size} sets · ${formatDuration(ActiveTime.elapsedMs(s.clock, c.clock) / 1000)}" + if (s.status == SessionStatus.PAUSED) " · paused" else "",
@@ -441,9 +471,11 @@ private fun FinishScreen(onDone: () -> Unit, onCancel: () -> Unit) {
     val c = LocalWear.current
     val scope = rememberCoroutineScope()
     val active by c.active.collectAsStateWithLifecycle()
+    val hr = heartRateSummary(active?.id, ticker(5000))
     Screen {
         item { ListHeader { Text("Finish workout?") } }
         item { Text("${active?.liveSets?.size ?: 0} sets recorded", textAlign = TextAlign.Center) }
+        hr?.let { h -> item { Text("♥ avg ${h.avgBpm} · max ${h.maxBpm} bpm", textAlign = TextAlign.Center, style = MaterialTheme.typography.caption2) } }
         item {
             Chip(
                 onClick = {
@@ -470,13 +502,60 @@ private fun HistoryScreen() {
         if (rows.isEmpty()) item { Text("No finished workouts yet", textAlign = TextAlign.Center) }
         for (r in rows.take(30)) {
             item {
+                val hr = heartRateSummary(r.id)
                 Chip(
                     onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth(), colors = ChipDefaults.secondaryChipColors(),
                     label = { Text(r.title, maxLines = 1) },
-                    secondaryLabel = { Text("${r.setCount} sets · ${r.startedAt.atZone(java.time.ZoneId.systemDefault()).toLocalDate()}") },
+                    secondaryLabel = {
+                        Text(
+                            "${r.setCount} sets · ${r.startedAt.atZone(java.time.ZoneId.systemDefault()).toLocalDate()}" +
+                                (hr?.let { " · ♥ ${it.avgBpm} avg" } ?: ""),
+                            maxLines = 2,
+                        )
+                    },
                 )
             }
         }
         item { Text("Edit history on the phone once sync ships.", style = MaterialTheme.typography.caption3, textAlign = TextAlign.Center) }
     }
+}
+
+private val HeartCoral = androidx.compose.ui.graphics.Color(0xFFFF777A)
+
+/** Live heart rate. A missing or stale reading shows "—", never 0. */
+@Composable
+private fun HeartRateItem(onEnable: () -> Unit) {
+    val c = LocalWear.current
+    val status by c.heartRate.status.collectAsStateWithLifecycle()
+    val last by c.heartRate.last.collectAsStateWithLifecycle()
+    ticker(1000)
+    val bpm = HeartRate.current(last, Instant.now())
+    when (val s = status) {
+        HrStatus.NeedsPermission -> Chip(
+            onClick = onEnable,
+            modifier = Modifier.fillMaxWidth(),
+            colors = ChipDefaults.secondaryChipColors(),
+            label = { Text("♥ Enable heart rate") },
+            secondaryLabel = { Text("Logging works without it") },
+        )
+        HrStatus.OtherAppTracking -> Text("♥ Another app is tracking a workout", style = MaterialTheme.typography.caption2, textAlign = TextAlign.Center)
+        HrStatus.Unsupported -> Text("♥ Heart rate isn't available on this watch", style = MaterialTheme.typography.caption2, textAlign = TextAlign.Center)
+        is HrStatus.Failed -> Text("♥ ${s.reason}", style = MaterialTheme.typography.caption2, textAlign = TextAlign.Center)
+        else -> Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.semantics { contentDescription = if (bpm != null) "Heart rate $bpm beats per minute" else "Heart rate measuring" },
+        ) {
+            Text("♥", color = HeartCoral, style = MaterialTheme.typography.title2)
+            Text(bpm?.toString() ?: "—", style = MaterialTheme.typography.display3)
+            Text(if (bpm != null) "bpm" else "measuring", style = MaterialTheme.typography.caption2)
+        }
+    }
+}
+
+@Composable
+private fun heartRateSummary(id: SessionId?, refresh: Any? = null): HeartRateSummary? {
+    val c = LocalWear.current
+    val summary by produceState<HeartRateSummary?>(null, id, refresh) { value = id?.let { c.heartRates.summary(it) } }
+    return summary
 }

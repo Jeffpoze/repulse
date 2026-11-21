@@ -170,3 +170,20 @@ class AndroidWorkoutClock(context: Context) : WorkoutClock {
     override fun bootId(): String = Settings.Global.getInt(resolver, Settings.Global.BOOT_COUNT, -1).toString()
     override fun offsetSecondsAt(instant: Instant): Int = ZoneId.systemDefault().rules.getOffset(instant).totalSeconds
 }
+
+class RoomHeartRateRepository(db: RepulseDatabase) : app.repulse.core.workout.HeartRateRepository {
+    private val dao = db.heartRateDao()
+
+    override suspend fun add(sessionId: SessionId, samples: List<app.repulse.core.model.HeartRateSample>) {
+        val valid = samples.filter { it.bpm in app.repulse.core.model.HeartRate.PLAUSIBLE }
+        if (valid.isNotEmpty()) dao.insert(valid.map { HeartRateSampleEntity(sessionId.value, it.at.toEpochMilli(), it.bpm) })
+    }
+
+    override suspend fun summary(sessionId: SessionId): app.repulse.core.model.HeartRateSummary? {
+        val s = dao.stats(sessionId.value)
+        if (s.count == 0 || s.avgBpm == null || s.maxBpm == null || s.minBpm == null) return null
+        return app.repulse.core.model.HeartRateSummary(Math.round(s.avgBpm).toInt(), s.maxBpm, s.minBpm, s.count)
+    }
+
+    override suspend fun deleteFor(sessionId: SessionId) = dao.deleteFor(sessionId.value)
+}
