@@ -25,6 +25,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SnackbarHostState
@@ -83,6 +84,7 @@ fun Pr3000Screen(nav: Navigator) {
     val rodRequester = remember { BringIntoViewRequester() }
     var exerciseKey by rememberSaveable { mutableStateOf<String?>(null) }
     var stationKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var exerciseSearch by rememberSaveable { mutableStateOf("") }
     var listMode by rememberSaveable { mutableStateOf(false) }
     var rodKeys by rememberSaveable { mutableStateOf(listOf<String>()) }
     var reps by rememberSaveable { mutableStateOf("") }
@@ -217,17 +219,32 @@ fun Pr3000Screen(nav: Navigator) {
                 for (e in offMachine) SelectRow(e.id == exercise?.id, e.name, kindLabel(e), onClick = { choose(e) })
             }
         } else {
+            OutlinedTextField(
+                value = exerciseSearch,
+                onValueChange = { exerciseSearch = it },
+                label = { Text("Search exercises") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            val query = exerciseSearch.trim()
+            fun matches(e: Exercise): Boolean =
+                e.name.contains(query, ignoreCase = true) ||
+                    e.manualName?.contains(query, ignoreCase = true) == true ||
+                    (e.id == Seed.Ids.FLOOR_SEATED_ROW && "floor row".contains(query, ignoreCase = true))
+            val matchingMachine = machine.filter(::matches)
+            val matchingOffMachine = offMachine.filter(::matches)
+            if (matchingMachine.isEmpty() && matchingOffMachine.isEmpty()) Hint("No matching exercises.")
             for (s in Pr3000Station.entries) {
-                val here = machine.filter { it.station == s }
+                val here = matchingMachine.filter { it.station == s }
                 if (here.isEmpty()) continue
                 SectionTitle("${stationNumber(s)}. ${s.title}")
                 Column(Modifier.selectableGroup()) {
                     for (e in here) SelectRow(e.id == exercise?.id, e.name, e.manualName?.let { "Manual: $it" }, onClick = { choose(e) })
                 }
             }
-            SectionTitle("Off the machine")
+            if (matchingOffMachine.isNotEmpty()) SectionTitle("Off the machine")
             Column(Modifier.selectableGroup()) {
-                for (e in offMachine) SelectRow(e.id == exercise?.id, e.name, kindLabel(e), onClick = { choose(e) })
+                for (e in matchingOffMachine) SelectRow(e.id == exercise?.id, e.name, kindLabel(e), onClick = { choose(e) })
             }
         }
 

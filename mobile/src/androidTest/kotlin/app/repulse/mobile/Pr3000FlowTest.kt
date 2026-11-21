@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Rule
 import org.junit.Test
@@ -74,5 +75,9 @@ class Pr3000FlowTest {
         rule.onAllNodesWithText("Wall push-ups").onFirst().performScrollTo().performClick()
         waitForText("Bodyweight")
         rule.onNodeWithText("Power Rods").assertDoesNotExist()
+
+        rule.onNodeWithText("Search exercises").performScrollTo().performTextInput("floor row")
+        rule.onNodeWithText("Seated row (on the floor)").performScrollTo().performClick()
+        rule.onNodeWithText("Power Rods").assertExists()
     }
 }

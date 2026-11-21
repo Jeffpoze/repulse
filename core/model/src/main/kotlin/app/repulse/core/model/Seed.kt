@@ -5,10 +5,11 @@ package app.repulse.core.model
  * can edit or archive anything afterwards.
  */
 object Seed {
-    const val VERSION = 1
+    const val VERSION = 2
 
     object Ids {
         val CHEST_PRESS = ExerciseId("ex.pr3000.chest_press")
+        val FLOOR_SEATED_ROW = ExerciseId("ex.pr3000.floor_seated_row")
         val SEATED_ROW = ExerciseId("ex.pr3000.seated_row")
         val LAT_PULLDOWN = ExerciseId("ex.pr3000.lat_pulldown")
         val LEG_EXTENSION = ExerciseId("ex.pr3000.leg_extension")
@@ -29,7 +30,7 @@ object Seed {
         Exercise(
             Ids.SEATED_ROW, "Seated row", ExerciseKind.ROD_MACHINE, Pr3000Station.SEAT,
             stationVerified = false, manualName = null,
-            stationNote = "The PR3000 manual has no seated row. Its nearest exercise is Crossover High Rear Delt Rows (p. 20). Check the station on your machine.",
+            stationNote = "Previously saved row entry. For the floor-seated variation, choose Seated row (on the floor).",
             builtIn = true,
         ),
         Exercise(
@@ -44,6 +45,52 @@ object Seed {
             stationNote = "Manual: Leg Extension (p. 28), using the Leg Attachment.",
             builtIn = true,
         ),
+        Exercise(
+            Ids.FLOOR_SEATED_ROW, "Seated row (on the floor)", ExerciseKind.ROD_MACHINE,
+            Pr3000Station.LOW_PULLEYS,
+            stationNote = "Personal variation for logging. The PR3000 owner’s manual does not document this setup.",
+            builtIn = true,
+        ),
+        manualExercise("decline_press", "Decline bench press", Pr3000Station.CHEST, 19, stationVerified = false),
+        manualExercise("incline_press", "Incline bench press", Pr3000Station.CHEST, 20),
+        manualExercise("high_rear_delt_row", "Crossover high rear delt rows", Pr3000Station.UPPER_PULLEYS, 20),
+        manualExercise("shoulder_press", "Seated shoulder press", Pr3000Station.CHEST, 21, stationVerified = false),
+        manualExercise("shrug", "Shoulder shrug", Pr3000Station.LOW_PULLEYS, 21),
+        manualExercise("lateral_raise", "Lateral shoulder raise", Pr3000Station.LOW_PULLEYS, 22),
+        manualExercise("internal_rotation", "Internal shoulder rotation", Pr3000Station.CHEST, 22),
+        manualExercise("external_rotation", "External shoulder rotation", Pr3000Station.CHEST, 23),
+        manualExercise("low_back_extension", "Standing low back extension", Pr3000Station.LOW_PULLEYS, 23),
+        manualExercise("stiff_arm_pulldown", "Stiff-arm pulldown", Pr3000Station.UPPER_PULLEYS, 24),
+        manualExercise("reverse_pulldown", "Reverse-grip pulldown", Pr3000Station.UPPER_PULLEYS, 25),
+        manualExercise("triceps_pushdown", "Triceps pushdown", Pr3000Station.UPPER_PULLEYS, 25),
+        manualExercise("triceps_extension", "Triceps extension", Pr3000Station.CHEST, 26),
+        manualExercise("biceps_curl", "Seated biceps curl", Pr3000Station.LOW_PULLEYS, 26),
+        manualExercise("triceps_kickback", "Triceps kickback", Pr3000Station.CHEST, 27),
+        manualExercise("abdominal_crunch", "Seated resisted abdominal crunch", Pr3000Station.CHEST, 27),
+        manualExercise("trunk_rotation", "Trunk rotation", Pr3000Station.CHEST, 28),
+        manualExercise("squat", "Squat", Pr3000Station.LOW_PULLEYS, 29),
+        manualExercise("hip_extension", "Standing hip extension", Pr3000Station.LOW_PULLEYS, 29),
+        manualExercise("hip_abduction", "Standing hip abduction", Pr3000Station.LOW_PULLEYS, 30),
+        manualExercise("hip_adduction", "Standing hip adduction", Pr3000Station.LOW_PULLEYS, 30),
+        manualExercise("leg_kickback", "Standing leg kickback", Pr3000Station.LOW_PULLEYS, 31),
+        manualExercise("calf_raise", "Standing calf raise", Pr3000Station.LOW_PULLEYS, 31),
+    )
+
+    private fun manualExercise(
+        id: String,
+        name: String,
+        station: Pr3000Station,
+        page: Int,
+        stationVerified: Boolean = true,
+    ) = Exercise(
+        ExerciseId("ex.pr3000.$id"),
+        name,
+        ExerciseKind.ROD_MACHINE,
+        station,
+        stationVerified = stationVerified,
+        stationNote = if (stationVerified) "PR3000 owner’s manual, p. $page (2009 edition)."
+            else "PR3000 owner’s manual, p. $page (2009 edition). Check the illustrated setup for this exercise.",
+        builtIn = true,
     )
 
     private fun ex(id: String, name: String, kind: ExerciseKind) = Exercise(ExerciseId(id), name, kind, builtIn = true)

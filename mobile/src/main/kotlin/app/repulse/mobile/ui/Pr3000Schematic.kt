@@ -35,6 +35,7 @@ private val stationAreas = mapOf(
     Pr3000Station.CHEST to Rect(0.31f, 0.30f, 0.75f, 0.48f),
     Pr3000Station.SEAT to Rect(0.36f, 0.48f, 0.65f, 0.72f),
     Pr3000Station.LEG_ATTACHMENT to Rect(0.65f, 0.53f, 0.89f, 0.87f),
+    Pr3000Station.LOW_PULLEYS to Rect(0.31f, 0.74f, 0.65f, 0.94f),
     // The back of the tower is reserved for the rod-bank shortcut.
 )
 
@@ -102,6 +103,8 @@ fun Pr3000Schematic(
             val seat = stationColors[Pr3000Station.SEAT.ordinal]
             val leg = stationColors[Pr3000Station.LEG_ATTACHMENT.ordinal]
 
+            val low = stationColors[Pr3000Station.LOW_PULLEYS.ordinal]
+
             // Platform and the far edge of the frame establish the three-quarter view.
             pad(p(.11f, .86f), p(.59f, .95f), p(.91f, .79f), p(.46f, .73f), trim.copy(alpha = .38f))
             beam(p(.13f, .82f), p(.69f, .91f), rail, 9f)
@@ -135,6 +138,11 @@ fun Pr3000Schematic(
             beam(p(.51f, .68f), p(.51f, .84f), rail, 8f)
             pad(p(.39f, .36f), p(.49f, .39f), p(.49f, .62f), p(.40f, .59f), seat)
             pad(p(.40f, .62f), p(.57f, .59f), p(.67f, .66f), p(.50f, .70f), seat)
+
+            listOf(p(.36f, .80f), p(.57f, .84f)).forEach { pulley ->
+                drawCircle(low, 7.dp.toPx(), pulley)
+                drawCircle(scheme.surfaceContainer, 3.dp.toPx(), pulley)
+            }
 
             beam(p(.65f, .65f), p(.74f, .81f), leg, 7f)
             beam(p(.66f, .71f), p(.75f, .68f), leg, 10f)

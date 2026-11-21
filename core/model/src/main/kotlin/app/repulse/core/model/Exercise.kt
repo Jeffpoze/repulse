@@ -26,6 +26,7 @@ enum class Pr3000Station(val title: String, val manualPart: String) {
     CHEST("Chest station", "Chest Bar"),
     SEAT("Seat", "Seat Assembly"),
     LEG_ATTACHMENT("Leg attachment", "Leg Attachment"),
+    LOW_PULLEYS("Low pulleys", "Squat Pulley Frame"),
 }
 
 data class Exercise(
