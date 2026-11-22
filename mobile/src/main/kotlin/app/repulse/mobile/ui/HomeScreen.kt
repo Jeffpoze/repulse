@@ -1,5 +1,9 @@
 package app.repulse.mobile.ui
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.ui.res.painterResource
+import app.repulse.mobile.R
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
@@ -64,7 +68,11 @@ fun HomeScreen(nav: Navigator) {
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Eyebrow(today.format(DateTimeFormatter.ofPattern("EEE d MMM")))
-                        Wordmark()
+                        Image(
+                            painter = painterResource(R.drawable.repulse_wordmark),
+                            contentDescription = "REPULSE",
+                            modifier = Modifier.fillMaxWidth().widthIn(max = 360.dp).aspectRatio(3f),
+                        )
                     }
                     insights?.let { i ->
                         if (i.weekStreak > 0) Tag("${i.weekStreak}-week streak", accent = true)
