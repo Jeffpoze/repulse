@@ -1,5 +1,9 @@
 package app.repulse.mobile.ui
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.ui.res.painterResource
+import app.repulse.mobile.R
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
@@ -64,11 +68,19 @@ fun HomeScreen(nav: Navigator) {
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Eyebrow(today.format(DateTimeFormatter.ofPattern("EEE d MMM")))
-                        Wordmark()
+                        Image(
+                            painter = painterResource(R.drawable.repulse_wordmark),
+                            contentDescription = "REPULSE",
+                            modifier = Modifier.fillMaxWidth().widthIn(max = 360.dp).aspectRatio(3f),
+                        )
                     }
                     insights?.let { i ->
                         if (i.weekStreak > 0) Tag("${i.weekStreak}-week streak", accent = true)
                     }
+                }
+
+                Button(onClick = { nav.go(Routes.WORKOUT_CHOICES) }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                    Text("Choose a workout")
                 }
 
                 // Live workout.
@@ -98,6 +110,14 @@ fun HomeScreen(nav: Navigator) {
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    Button(
+                        onClick = { scope.launch { c.controller.startRoutine(Seed.Ids.PR3000_ROUTINE); nav.go(Routes.PR3000) } },
+                        enabled = active == null,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                    ) { Text("Start Bowflex workout") }
+                    OutlinedButton(onClick = { nav.go(Routes.PR3000) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                        Text(if (active == null) "Choose an exercise on the machine" else "Open PR3000 controls")
+                    }
                     routine?.let { r ->
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             r.entries.forEachIndexed { idx, entry ->
@@ -110,13 +130,16 @@ fun HomeScreen(nav: Navigator) {
                             }
                         }
                     }
-                    Button(
-                        onClick = { scope.launch { c.controller.startRoutine(Seed.Ids.PR3000_ROUTINE); nav.go(Routes.PR3000) } },
-                        enabled = active == null,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                    ) { Text("Start routine") }
-                    OutlinedButton(onClick = { nav.go(Routes.PR3000) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                        Text(if (active == null) "Choose an exercise on the machine" else "Open PR3000 controls")
+                    if (active == null && routines.any { it.id == Seed.Ids.PR3000_80_ROUTINE }) {
+                        OutlinedButton(
+                            onClick = {
+                                scope.launch {
+                                    c.controller.startRoutine(Seed.Ids.PR3000_80_ROUTINE)
+                                    nav.go(Routes.PR3000)
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        ) { Text("Start 80 lb-per-side routine") }
                     }
                     val sync by c.sync.status.collectAsStateWithLifecycle()
                     val watch = sync as? app.repulse.core.lansync.SyncStatus.Paired
@@ -194,9 +217,10 @@ fun HomeScreen(nav: Navigator) {
                     ActionTile("Exercises", "${exercises.size} in catalog", onClick = { nav.go(Routes.CATALOG) }, modifier = Modifier.weight(1f))
                 }
                 ActionTile("Power Rods & settings", "Inventory, presets, rest timer, units", onClick = { nav.go(Routes.EQUIPMENT) }, modifier = Modifier.fillMaxWidth())
+                ActionTile("Workout backups", "Automatic local copies and restore", onClick = { nav.go(Routes.BACKUP) }, modifier = Modifier.fillMaxWidth())
                 if (active != null) Hint("Finish the current workout to start another.")
 
-                Hint("Build ${BuildConfig.VERSION_NAME}. Coming later: Health Connect, export/import, trend charts.")
+                Hint("Build ${BuildConfig.VERSION_NAME}. Coming later: Health Connect.")
             }
         }
     }

@@ -60,6 +60,7 @@ kotlin {
 }
 
 dependencies {
+    implementation(project(":core:activity"))
     implementation(project(":core:lan-sync"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

@@ -1,6 +1,10 @@
 package app.repulse.wear
 
 import android.app.Application
+import app.repulse.core.activity.CardioHost
+import app.repulse.core.activity.CardioTracking
+import app.repulse.core.activity.OutdoorActivity
+import app.repulse.core.activity.REMOTE_OUTDOOR_WALK
 import android.content.Context
 import android.os.VibrationEffect
 import android.os.VibratorManager
@@ -44,6 +48,7 @@ class WearContainer(context: Context) {
 
     // Shared, app-lifetime streams so screens never re-subscribe on recomposition.
     val active: StateFlow<WorkoutSession?> = controller.active.stateIn(scope, SharingStarted.Eagerly, null)
+    val cardio = CardioTracking(context.applicationContext, active, controller, clock)
     val exercises: StateFlow<List<Exercise>> = catalog.observeExercises().stateIn(scope, SharingStarted.Eagerly, emptyList())
     val routines: StateFlow<List<Routine>> = catalog.observeRoutines().stateIn(scope, SharingStarted.Eagerly, emptyList())
     val inventory: StateFlow<RodInventory> = equipment.observeInventory().stateIn(scope, SharingStarted.Eagerly, RodInventory(emptyList()))
@@ -56,9 +61,23 @@ class WearContainer(context: Context) {
     val syncStore = SyncStore(database)
 
     /** Home Wi-Fi sync with the paired phone. The phone can start a routine here. */
-    val sync = WatchSyncClient(appContext, syncStore, scope) { routineId ->
+    val sync = WatchSyncClient(
+        appContext, syncStore, scope,
+        liveHeartRate = { id ->
+            if (id == null || active.value != null) null else {
+                app.repulse.core.model.HeartRate.current(heartRate.last.value, java.time.Instant.now())?.let { bpm ->
+                    heartRate.last.value?.let { sample -> app.repulse.core.sync.HeartRateDto(id, sample.at.toEpochMilli(), bpm) }
+                }
+            }
+        },
+    ) { routineId ->
         when {
             sessions.active() != null -> "A workout is already running on the watch"
+            routineId == REMOTE_OUTDOOR_WALK -> {
+                val walk = OutdoorActivity.WALK
+                controller.start(walk.title, null, listOf(walk.exerciseId))
+                null
+            }
             controller.startRoutine(RoutineId(routineId)) == null -> "That routine isn't on the watch yet. Sync first."
             else -> null
         }
@@ -74,7 +93,8 @@ class WearContainer(context: Context) {
     }
 }
 
-class WearApplication : Application() {
+class WearApplication : Application(), CardioHost {
+    override val cardioTracking: CardioTracking get() = container.cardio
     lateinit var container: WearContainer
         private set
 

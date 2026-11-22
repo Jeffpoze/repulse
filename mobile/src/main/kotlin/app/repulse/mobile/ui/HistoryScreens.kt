@@ -1,7 +1,15 @@
 package app.repulse.mobile.ui
 
 import androidx.compose.ui.Alignment
-import androidx.compose.runtime.produceState
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import app.repulse.core.database.HeartRateSampleEntity
+import app.repulse.core.model.HeartRate
+import app.repulse.core.model.HeartRateSample
+import java.time.Instant
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -89,15 +97,38 @@ fun SessionDetailScreen(nav: Navigator, id: SessionId) {
             "${totals.setCount} sets · free-weight volume ${formatNumber(totals.freeWeightVolumeLb)} lb · " +
                 "bodyweight reps ${totals.bodyweightReps} · Power Rod sets ${totals.rodSets}",
         )
-        val hr by produceState<app.repulse.core.model.HeartRateSummary?>(null, s.id, s.revision) { value = c.heartRates.summary(s.id) }
-        hr?.let { h ->
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StatTile(formatDuration(s.clock.accumulatedMs / 1000), null, "Active time", Modifier.weight(1f))
+            StatTile(s.endedAt?.let { formatDuration(Duration.between(s.startedAt, it).seconds) } ?: "–", null, "Elapsed time", Modifier.weight(1f))
+        }
+        val samples by remember(s.id) { c.heartRates.observeSamples(s.id) }
+            .collectAsStateWithLifecycle(initialValue = emptyList())
+        HeartRate.summarize(samples.map { HeartRateSample(Instant.ofEpochMilli(it.epochMs), it.bpm) })?.let { h ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StatTile("${h.avgBpm}", "bpm", "Avg heart rate", Modifier.weight(1f))
                 StatTile("${h.maxBpm}", "bpm", "Max heart rate", Modifier.weight(1f))
             }
+            HeartRateChart(samples)
             Hint("From the watch (${h.count} readings).")
         }
 
+        app.repulse.core.activity.OutdoorActivity.of(s)?.let { type ->
+            val segments = s.setsFor(type.exerciseId)
+            val meters = segments.sumOf { it.measurement.distance?.inMeters() ?: 0.0 }
+            val metrics = segments.mapNotNull { it.note }.flatMap { it.lines() }
+                .filter { it.startsWith("Steps:") || it.startsWith("Estimated calories:") }
+            if (meters > 0 || metrics.isNotEmpty()) {
+                val duration = segments.filter { it.measurement.distance != null }.sumOf { it.measurement.durationSec ?: 0 }
+                Panel {
+                    Eyebrow("Outdoor summary", accent = true)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        StatTile(if (meters > 0) formatNumber(meters / 1000) else "—", "km", "Distance", Modifier.weight(1f))
+                        StatTile(if (duration > 0 && meters > 0) formatDuration((duration * 1000.0 / meters).toLong()) else "—", "/km", "Average pace", Modifier.weight(1f))
+                    }
+                    metrics.forEach { Hint(it) }
+                }
+            }
+        }
         val grouped = s.liveSets.groupBy { it.exerciseId }
         for ((exerciseId, sets) in grouped) {
             SectionTitle(byId[exerciseId]?.name ?: exerciseId.value)
@@ -143,5 +174,27 @@ fun SessionDetailScreen(nav: Navigator, id: SessionId) {
                 c.controller.dispatch(s.id, WorkoutCommand.DeleteSession).errorText()?.let(::say) ?: nav.back()
             }
         }, onDismiss = { deletingSession = false })
+    }
+}
+
+@Composable
+private fun HeartRateChart(samples: List<HeartRateSampleEntity>) {
+    if (samples.isEmpty()) return
+    val color = MaterialTheme.colorScheme.primary
+    val first = samples.first().epochMs
+    val span = (samples.last().epochMs - first).coerceAtLeast(1)
+    val min = samples.minOf { it.bpm }
+    val max = samples.maxOf { it.bpm }
+    Canvas(
+        Modifier.fillMaxWidth().height(100.dp).padding(6.dp).semantics {
+            contentDescription = "Heart rate chart, $min to $max beats per minute"
+        },
+    ) {
+        val spread = (max - min).coerceAtLeast(1)
+        for (sample in samples) {
+            val x = size.width * (sample.epochMs - first).toFloat() / span
+            val y = if (max == min) size.height / 2 else size.height * (max - sample.bpm) / spread
+            drawCircle(color, 2.dp.toPx(), Offset(x, y))
+        }
     }
 }

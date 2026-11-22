@@ -1,6 +1,7 @@
 package app.repulse.wear
 
 import android.os.Bundle
+import kotlinx.coroutines.launch
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.CompositionLocalProvider
@@ -19,6 +20,7 @@ class WearActivity : ComponentActivity() {
 
     override fun onStop() {
         container.sync.setActive(false)
+        if (container.active.value == null) container.scope.launch { container.heartRate.stop() }
         super.onStop()
     }
 

@@ -6,6 +6,7 @@ import app.repulse.core.model.ExerciseKind
 import app.repulse.core.model.MuscleGroup
 import app.repulse.core.model.Muscles
 import app.repulse.core.model.SessionStatus
+import app.repulse.core.model.RodLoad
 import app.repulse.core.model.WeightUnit
 import app.repulse.core.model.WorkoutSession
 import java.time.DayOfWeek
@@ -25,6 +26,10 @@ data class PersonalBest(
     val at: Instant,
 )
 
+data class TrainingDay(val workouts: Int, val sets: Int, val activeMillis: Long)
+
+data class ProgressSet(val at: Instant, val reps: Int, val rods: RodLoad?)
+
 data class Insights(
     val weekStart: LocalDate,
     val daysTrained: Set<DayOfWeek>,
@@ -37,6 +42,10 @@ data class Insights(
     /** Working sets per muscle group over the last 7 days. */
     val muscleSets7d: Map<MuscleGroup, Int>,
     val bests: List<PersonalBest>,
+    val dailySets: List<Int> = emptyList(),
+    val through: LocalDate? = null,
+    val trainingDays: Map<LocalDate, TrainingDay> = emptyMap(),
+    val exerciseProgress: Map<ExerciseId, List<ProgressSet>> = emptyMap(),
 ) {
     companion object {
         /**
@@ -48,7 +57,7 @@ data class Insights(
             val today = now.atZone(zone).toLocalDate()
             val weekStart = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
             fun day(s: WorkoutSession) = s.startedAt.atZone(zone).toLocalDate()
-            val thisWeek = done.filter { !day(it).isBefore(weekStart) }
+            val thisWeek = done.filter { day(it) in weekStart..today }
 
             val weeksTrained = done.map { day(it).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)) }.toSet()
             var streak = 0
@@ -91,6 +100,16 @@ data class Insights(
                 totalWorkouts = done.size,
                 muscleSets7d = muscle,
                 bests = bests.values.sortedByDescending { it.at },
+                through = today,
+                trainingDays = done.filter { !day(it).isAfter(today) }.groupBy(::day).mapValues { (_, sessions) ->
+                    TrainingDay(sessions.size, sessions.sumOf { it.liveSets.size }, sessions.sumOf { it.clock.accumulatedMs })
+                },
+                dailySets = DayOfWeek.entries.map { weekday -> thisWeek.filter { day(it).dayOfWeek == weekday }.sumOf { it.liveSets.size } },
+                exerciseProgress = done.flatMap { it.liveSets }.groupBy { it.exerciseId }.mapValues { (_, sets) ->
+                    sets.sortedByDescending { it.completedAt }.mapNotNull { set ->
+                        set.measurement.reps?.let { ProgressSet(set.completedAt, it, set.measurement.rods) }
+                    }.take(12).reversed()
+                },
             )
         }
     }

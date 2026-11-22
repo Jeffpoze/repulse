@@ -1,6 +1,9 @@
 package app.repulse.core.workout
 
 import app.repulse.core.model.ExerciseId
+import app.repulse.core.model.Measurement
+import app.repulse.core.model.SessionStatus
+import app.repulse.core.model.SetId
 import app.repulse.core.model.RoutineId
 import app.repulse.core.model.SessionExercise
 import app.repulse.core.model.SessionId
@@ -42,6 +45,25 @@ class WorkoutController(
     suspend fun startRoutine(routineId: RoutineId): WorkoutSession? {
         val routine = catalog.routine(routineId) ?: return null
         return startWith(routine.name, routine.id, routine.entries.map { SessionExercise(it.exerciseId, targetSets = it.targetSets, targetReps = it.targetReps, restSec = it.restSec) })
+    }
+
+    /** Commits the final tracking segment and the finished workout in one repository write. */
+    suspend fun finishTracked(sessionId: SessionId, exerciseId: ExerciseId, measurement: Measurement, note: String?): Outcome = mutex.withLock {
+        val current = sessions.session(sessionId) ?: return@withLock Outcome.Rejected(WorkoutError.NotActive)
+        val byId = catalog.exercises().associateBy { it.id }
+        fun exercise(id: ExerciseId) = byId[id]
+        if (current.status != SessionStatus.ACTIVE && current.status != SessionStatus.PAUSED) {
+            return@withLock engine.apply(current, WorkoutCommand.Finish, ::exercise)
+        }
+        val appended = if (current.liveSets.none { it.exerciseId == exerciseId }) {
+            val command = WorkoutCommand.AddSet(SetId(ids.newId()), exerciseId, measurement, note)
+            val recorded = engine.apply(current.copy(status = SessionStatus.ACTIVE), command, ::exercise)
+            if (recorded !is Outcome.Ok) return@withLock recorded
+            recorded
+        } else Outcome.Ok(current, changed = false)
+        val finish = engine.apply(appended.session.copy(status = current.status), WorkoutCommand.Finish, ::exercise)
+        if (finish is Outcome.Ok && finish.changed) sessions.save(finish.session, appended.appended)
+        finish
     }
 
     suspend fun dispatch(sessionId: SessionId, command: WorkoutCommand): Outcome = mutex.withLock {

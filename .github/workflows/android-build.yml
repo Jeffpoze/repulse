@@ -3,7 +3,7 @@ name: Android build
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, codex/repulse-preview]
   workflow_dispatch:
 
 permissions:
@@ -58,6 +58,7 @@ jobs:
           ./gradlew --no-daemon --stacktrace \
             check \
             :mobile:lintDebug :wear:lintDebug \
+            :mobile:assembleRelease :wear:assembleRelease \
             :mobile:assembleDebug :wear:assembleDebug \
             :mobile:assembleDebugAndroidTest :wear:assembleDebugAndroidTest \
             :core:database:assembleDebugAndroidTest \

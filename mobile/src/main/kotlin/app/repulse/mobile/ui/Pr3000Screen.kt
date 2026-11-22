@@ -54,6 +54,7 @@ import app.repulse.core.model.ExerciseId
 import app.repulse.core.model.ExerciseKind
 import app.repulse.core.model.Measurement
 import app.repulse.core.model.Pr3000Station
+import app.repulse.core.model.PresetResult
 import app.repulse.core.model.RodId
 import app.repulse.core.model.RodInventory
 import app.repulse.core.model.RodMath
@@ -65,6 +66,7 @@ import app.repulse.core.model.SetId
 import app.repulse.core.model.Side
 import app.repulse.core.model.formatDuration
 import app.repulse.core.workout.ActiveTime
+import app.repulse.core.workout.RestPolicy
 import app.repulse.core.workout.Outcome
 import app.repulse.core.workout.UserSettings
 import app.repulse.core.workout.WorkoutCommand
@@ -79,6 +81,7 @@ fun Pr3000Screen(nav: Navigator) {
     fun say(msg: String) { scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(msg, withDismissAction = true, duration = SnackbarDuration.Short) } }
 
     val active by c.active.collectAsStateWithLifecycle()
+    val watchPulse by c.lastPhoneHeartRate.collectAsStateWithLifecycle()
     val exercises by c.exercises.collectAsStateWithLifecycle()
     val inventory by c.inventory.collectAsStateWithLifecycle()
     val presets by c.presets.collectAsStateWithLifecycle()
@@ -104,6 +107,21 @@ fun Pr3000Screen(nav: Navigator) {
     val station = stationKey?.let { runCatching { Pr3000Station.valueOf(it) }.getOrNull() }
     val selection = RodSelection(rodKeys.map { RodId(it) }.toSet())
     fun setSelection(s: RodSelection) { rodKeys = s.rodIds.map { it.value } }
+
+    var presetSession by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(active?.id, presets, inventory) {
+        val session = active ?: return@LaunchedEffect
+        if (session.routineId != Seed.Ids.PR3000_80_ROUTINE || session.liveSets.isNotEmpty() ||
+            presetSession == session.id.value || inventory.active(Side.LEFT).isEmpty() ||
+            inventory.active(Side.RIGHT).isEmpty()
+        ) return@LaunchedEffect
+        val preset = presets.firstOrNull { it.id == Seed.Ids.PRESET_50_30 } ?: return@LaunchedEffect
+        presetSession = session.id.value
+        if (selection.rodIds.isEmpty()) {
+            val result = RodMath.applyPreset(preset, inventory)
+            if (result is PresetResult.Applied) setSelection(result.selection)
+        }
+    }
 
     // Follow the session's current exercise when it changes (routine order, other screens).
     LaunchedEffect(active?.currentExerciseId) {
@@ -151,12 +169,15 @@ fun Pr3000Screen(nav: Navigator) {
                 say(error)
             } else {
                 // No snackbar on success: it would cover Record set; the new set appears in the list.
-                if (settings.autoStartRest) c.controller.dispatch(session.id, WorkoutCommand.StartRest(session.restSecFor(e.id, settings.defaultRestSec)))
+                if (settings.autoStartRest) c.controller.dispatch(session.id, WorkoutCommand.StartRest(session.restSecFor(e.id, 30)))
             }
         }
     }
 
     RepulseScaffold(title = "Bowflex PR3000", onBack = { nav.back() }, snackbar = snackbar) {
+        val sample = watchPulse?.takeIf { it.first == active?.id?.value }?.second
+        val bpm = app.repulse.core.model.HeartRate.current(sample, java.time.Instant.now())
+        if (bpm != null) StatTile(bpm.toString(), "bpm", "Watch heart rate", Modifier.fillMaxWidth())
         // Session status.
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -204,14 +225,26 @@ fun Pr3000Screen(nav: Navigator) {
         }
 
         if (!listMode) {
+            val rest = active?.rest
+            val resting = if (rest == null) false else {
+                val tick = rememberTicker()
+                remember(rest, tick) { !RestPolicy.isDue(rest, c.clock) }
+            }
+            val moving = active?.status == SessionStatus.ACTIVE && !resting && exercise?.station != null
             Pr3000Schematic(
                 selected = station,
                 floorSeated = exercise?.id == Seed.Ids.FLOOR_SEATED_ROW,
+                moving = moving,
+                rodsBySide = Side.entries.associateWith { side -> inventory.active(side).sortedByDescending { it.nominalLb } },
+                selectedRods = if (exercise?.kind == ExerciseKind.ROD_MACHINE) selection.rodIds else emptySet(),
+                onToggleRod = { setSelection(selection.toggle(it)) },
                 onSelect = ::selectStation,
                 onRods = if (exercise?.kind == ExerciseKind.ROD_MACHINE) {
                     { scope.launch { rodRequester.bringIntoView() } }
                 } else null,
             )
+            if (exercise?.kind == ExerciseKind.ROD_MACHINE) Hint("Tap a rod cap to toggle it. Rod banks shows each rating and both totals.")
+            if (moving) Hint("Tempo preview · follow your own pace")
             if (station != null) {
                 SectionTitle("${station.title} exercises")
                 val here = machine.filter { it.station == station }

@@ -1,6 +1,8 @@
 package app.repulse.mobile
 
 import android.app.Application
+import app.repulse.core.activity.CardioHost
+import app.repulse.core.activity.CardioTracking
 import android.content.Context
 import app.repulse.core.database.AndroidWorkoutClock
 import app.repulse.core.database.RepulseDatabase
@@ -24,6 +26,7 @@ import app.repulse.core.workout.Insights
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.mapLatest
 import java.time.Duration
 import java.time.Instant
@@ -47,12 +50,34 @@ class AppContainer(context: Context) {
     private val appContext = context.applicationContext
     val heartRates = RoomHeartRateRepository(database)
     val syncStore = SyncStore(database)
+    internal val backups = WorkoutBackups(appContext, syncStore)
     /** Home Wi-Fi sync with the paired watch (local network only). */
-    val sync by lazy { PhoneSyncServer(appContext, syncStore, scope) }
+    val lastPhoneHeartRate = kotlinx.coroutines.flow.MutableStateFlow<Pair<String, app.repulse.core.model.HeartRateSample>?>(null)
+    val sync by lazy {
+        PhoneSyncServer(
+            appContext, syncStore, scope,
+            liveWorkout = { active.value?.takeIf { it.status == app.repulse.core.model.SessionStatus.ACTIVE }?.id?.value },
+            onLiveHeartRate = { point ->
+                val session = active.value
+                val now = System.currentTimeMillis()
+                if (session != null && session.id.value == point.sessionId &&
+                    point.epochMs in maxOf(session.startedAt.toEpochMilli(), now - 15_000)..(now + 2_000)
+                ) {
+                    val sample = app.repulse.core.model.HeartRateSample(Instant.ofEpochMilli(point.epochMs), point.bpm)
+                    val old = lastPhoneHeartRate.value
+                    if (old == null || old.first != point.sessionId || sample.at > old.second.at) {
+                        heartRates.add(session.id, listOf(sample))
+                        lastPhoneHeartRate.value = session.id.value to sample
+                    }
+                }
+            },
+        )
+    }
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     // Shared, app-lifetime streams so screens never re-subscribe on recomposition.
     val active: StateFlow<WorkoutSession?> = controller.active.stateIn(scope, SharingStarted.Eagerly, null)
+    val cardio = CardioTracking(appContext, active, controller, clock)
     val exercises: StateFlow<List<Exercise>> = catalog.observeExercises().stateIn(scope, SharingStarted.Eagerly, emptyList())
     val routines: StateFlow<List<Routine>> = catalog.observeRoutines().stateIn(scope, SharingStarted.Eagerly, emptyList())
     val inventory: StateFlow<RodInventory> = equipment.observeInventory().stateIn(scope, SharingStarted.Eagerly, RodInventory(emptyList()))
@@ -71,11 +96,17 @@ class AppContainer(context: Context) {
 
     init {
         scope.launch { Seeder.ensureSeeded(database) }
+        scope.launch {
+            sessions.observeHistory().collect {
+                backups.save()
+            }
+        }
         sync.start()
     }
 }
 
-class RepulseApplication : Application() {
+class RepulseApplication : Application(), CardioHost {
+    override val cardioTracking: CardioTracking get() = container.cardio
     lateinit var container: AppContainer
         private set
 

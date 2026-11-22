@@ -1,6 +1,10 @@
 package app.repulse.wear
 
 import android.Manifest
+import app.repulse.core.activity.CardioTracking
+import app.repulse.core.activity.OutdoorActivity
+import app.repulse.core.activity.WalkPrompts
+import app.repulse.core.activity.walkingCalories
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.produceState
@@ -17,6 +21,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
@@ -101,13 +106,35 @@ fun WearApp() {
     val context = LocalContext.current
     val c = LocalWear.current
     val active by c.active.collectAsStateWithLifecycle()
+    val phoneWorkout by c.sync.phoneWorkout.collectAsStateWithLifecycle()
+    var heartPermissionGranted by remember { mutableStateOf(hasHeartRatePermission(context)) }
     val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
-        if (granted[heartRatePermission()] == true) WorkoutService.ensureRunning(context)
+        heartPermissionGranted = granted[heartRatePermission()] == true
+        if (heartPermissionGranted && active != null) WorkoutService.ensureRunning(context)
     }
     val askForHeartRate = { permissions.launch(arrayOf(heartRatePermission(), Manifest.permission.POST_NOTIFICATIONS)) }
     // Whenever a workout is open (including after the process was recreated), keep the service up.
-    LaunchedEffect(active?.id) { if (active != null) WorkoutService.ensureRunning(context) }
-    // A workout started from the phone opens here.
+    LaunchedEffect(active?.id) {
+        if (active != null) {
+            WorkoutService.ensureRunning(context)
+            c.cardio.ensureRunning()
+        }
+    }
+    var observingPhone by remember { mutableStateOf(false) }
+    LaunchedEffect(phoneWorkout, active?.id, heartPermissionGranted) {
+        if (active != null) {
+            if (observingPhone) { c.heartRate.stop(); WorkoutService.ensureRunning(context) }
+            observingPhone = false
+        } else if (phoneWorkout != null && heartPermissionGranted) {
+            val id = phoneWorkout ?: return@LaunchedEffect
+            observingPhone = true
+            c.heartRate.start(SessionId(id), phoneWorkout = true)
+        } else if (observingPhone) {
+            c.heartRate.stop()
+            observingPhone = false
+        }
+    }
+    // Watch-started workouts own their own Health Services session.
     LaunchedEffect(Unit) {
         c.sync.remoteStarts.collect {
             if (nav.currentDestination?.route != Dest.WORKOUT) nav.navigate(Dest.WORKOUT)
@@ -122,6 +149,7 @@ fun WearApp() {
                     nav.navigate(Dest.WORKOUT)
                 },
                 onHistory = { nav.navigate(Dest.HISTORY) },
+                onEnablePhoneHeartRate = askForHeartRate,
                 onSync = { nav.navigate(Dest.SYNC) },
             )
         }
@@ -160,14 +188,23 @@ private fun ticker(periodMs: Long): Long {
 }
 
 @Composable
-private fun HomeScreen(onWorkout: () -> Unit, onHistory: () -> Unit, onSync: () -> Unit) {
+private fun HomeScreen(onWorkout: () -> Unit, onHistory: () -> Unit, onSync: () -> Unit, onEnablePhoneHeartRate: () -> Unit) {
     val syncStatus by LocalWear.current.sync.status.collectAsStateWithLifecycle()
     val c = LocalWear.current
     val scope = rememberCoroutineScope()
     val active by c.active.collectAsStateWithLifecycle()
+    val phoneSession by c.sync.phoneWorkout.collectAsStateWithLifecycle()
+    val watchContext = LocalContext.current
+    val prompts = c.cardio.walkPrompts
+    val enabled by prompts.enabled.collectAsStateWithLifecycle()
+    val promptStatus by prompts.status.collectAsStateWithLifecycle()
+    val detectPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { prompts.enable() }
     Screen {
         item { ListHeader { Text("REPULSE") } }
         val s = active
+        if (s == null && phoneSession != null && !hasHeartRatePermission(watchContext)) {
+            item { Chip(onClick = onEnablePhoneHeartRate, modifier = Modifier.fillMaxWidth(), label = { Text("Enable phone heart rate") }) }
+        }
         if (s != null) {
             item {
                 Chip(
@@ -176,6 +213,19 @@ private fun HomeScreen(onWorkout: () -> Unit, onHistory: () -> Unit, onSync: () 
                 )
             }
         } else {
+            item {
+                Chip(
+                    onClick = {
+                        scope.launch {
+                            val walk = OutdoorActivity.WALK
+                            c.controller.start(walk.title, null, listOf(walk.exerciseId))
+                            onWorkout()
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Outdoor walk") },
+                )
+            }
             item {
                 Chip(
                     onClick = { scope.launch { c.controller.startRoutine(Seed.Ids.PR3000_ROUTINE); onWorkout() } },
@@ -192,6 +242,11 @@ private fun HomeScreen(onWorkout: () -> Unit, onHistory: () -> Unit, onSync: () 
             }
         }
         item { Chip(onClick = onHistory, modifier = Modifier.fillMaxWidth(), colors = ChipDefaults.secondaryChipColors(), label = { Text("History") }) }
+        item {
+            Chip(onClick = { if (enabled) prompts.disable() else detectPermission.launch(WalkPrompts.permissions()) },
+                modifier = Modifier.fillMaxWidth(), label = { Text(if (enabled) "Walk reminders on" else "Enable walk reminders") })
+        }
+        promptStatus?.let { item { Text(it, textAlign = TextAlign.Center) } }
         syncChip(syncStatus, onSync)
         item { Text("Works offline. Syncs with your phone on home Wi-Fi.", style = MaterialTheme.typography.caption3, textAlign = TextAlign.Center) }
     }
@@ -239,6 +294,18 @@ private fun WorkoutScreen(
     }
     val byId = exercises.associateBy { it.id }
     val e = s.currentExerciseId?.let { byId[it] }
+    val wristContext = LocalContext.current
+    val supportedRep = e?.id == Seed.Ids.PUSH_UP || e?.id == Seed.Ids.WALL_PUSH_UP ||
+        e?.id == Seed.Ids.CHEST_PRESS || e?.id == Seed.Ids.FLOOR_SEATED_ROW ||
+        e?.id == Seed.Ids.SEATED_ROW || e?.id == Seed.Ids.LAT_PULLDOWN
+    var counting by remember(s.id, e?.id) { mutableStateOf(false) }
+    var detected by remember(s.id, e?.id) { mutableStateOf(0) }
+    var countMessage by remember(s.id, e?.id) { mutableStateOf<String?>(null) }
+    DisposableEffect(counting, s.status, e?.id) {
+        val counter = if (counting && s.status == SessionStatus.ACTIVE) WristRepCounter(wristContext) { detected++ } else null
+        if (counter != null && !counter.start()) countMessage = "Motion sensors unavailable"
+        onDispose { counter?.stop() }
+    }
     val selection = RodSelection(rods.value.map { RodId(it) }.toSet())
     val tick = ticker(500)
 
@@ -263,6 +330,7 @@ private fun WorkoutScreen(
                 .focusRequester(focus)
                 .focusable(),
         ) {
+            if (OutdoorActivity.of(s) != null) item { WatchCardioMetrics(s) }
             item { HeartRateItem(onEnableHeartRate) }
             item {
                 Text(
@@ -287,6 +355,26 @@ private fun WorkoutScreen(
                     )
                 }
             }
+            if (supportedRep) {
+                item {
+                    Chip(
+                        onClick = {
+                            if (counting) {
+                                counting = false
+                                if (detected > 0) reps.value = detected.coerceIn(1, 999)
+                            } else {
+                                detected = 0
+                                countMessage = null
+                                counting = true
+                            }
+                        },
+                        enabled = s.status == SessionStatus.ACTIVE,
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text(if (counting) "Use detected reps" else "Count this set") },
+                        secondaryLabel = { Text(countMessage ?: "Reps done: $detected · experimental") },
+                    )
+                }
+            }
             if (e != null && e.kind.usesReps) {
                 item {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -302,7 +390,11 @@ private fun WorkoutScreen(
                             scope.launch {
                                 val o = c.controller.dispatch(s.id, WorkoutCommand.AddSet(SetId(c.controller.newSetId()), e.id, Measurement(reps = reps.value, rods = load)))
                                 status = (o as? Outcome.Rejected)?.error?.message() ?: "Logged ${reps.value} reps"
-                                if (o is Outcome.Ok && settings.autoStartRest) c.controller.dispatch(s.id, WorkoutCommand.StartRest(s.restSecFor(e.id, settings.defaultRestSec)))
+                                if (o is Outcome.Ok) {
+                                    counting = false
+                                    detected = 0
+                                }
+                                if (o is Outcome.Ok && settings.autoStartRest) c.controller.dispatch(s.id, WorkoutCommand.StartRest(s.restSecFor(e.id, 30)))
                             }
                         },
                         enabled = s.status == SessionStatus.ACTIVE,
@@ -499,7 +591,7 @@ private fun FinishScreen(onDone: () -> Unit, onCancel: () -> Unit) {
                     val s = active
                     scope.launch {
                         // Repeated finishes are no-ops in the engine, so a double tap is harmless.
-                        if (s != null) c.controller.dispatch(s.id, WorkoutCommand.Finish)
+                        if (s != null) c.cardio.finish(s)
                         c.sync.syncSoon()
                         onDone()
                     }
@@ -588,4 +680,53 @@ private fun watchProgressLabel(s: app.repulse.core.model.WorkoutSession): String
         else -> "Set ${p.next} of ${p.target}"
     }
     return listOfNotNull(sets, se.targetReps?.let { "$it reps" }, "tap to change").joinToString(" · ")
+}
+
+@Composable
+private fun WatchCardioMetrics(session: app.repulse.core.model.WorkoutSession) {
+    val c = LocalWear.current
+    val context = LocalContext.current
+    val reading by c.cardio.reading.collectAsStateWithLifecycle()
+    val weight by c.cardio.weight.collectAsStateWithLifecycle()
+    var weightDraft by rememberSaveable { mutableStateOf<Int?>(null) }
+    var precise by remember { mutableStateOf(CardioTracking.hasPreciseLocation(context)) }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        precise = CardioTracking.hasPreciseLocation(context)
+        if (precise) c.cardio.ensureRunning()
+    }
+    ticker(1_000)
+    var stepPermission by remember { mutableStateOf(CardioTracking.canCountSteps(context)) }
+    val requestSteps = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        stepPermission = granted
+        if (granted) c.cardio.ensureRunning()
+    }
+    val meters = reading?.takeIf { it.sessionId == session.id }?.meters ?: c.cardio.meters(session.id)
+    val elapsed = ActiveTime.elapsedMs(session.clock, c.clock) / 1_000
+    val calories = walkingCalories(weight, elapsed, meters)
+    androidx.compose.foundation.layout.Column(
+        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(if (meters > 0) "${(meters / 10).toInt() / 100.0} km" else "— km", style = MaterialTheme.typography.title1)
+        Text(if (meters >= 10 && elapsed > 0) "${formatDuration((elapsed * 1000 / meters).toLong())} /km" else "— /km")
+        Text((reading?.takeIf { it.sessionId == session.id }?.steps ?: c.cardio.steps(session.id))?.let { "$it steps" } ?: "Steps —")
+        if (!stepPermission) Chip(onClick = { requestSteps.launch(Manifest.permission.ACTIVITY_RECOGNITION) },
+            modifier = Modifier.fillMaxWidth(), label = { Text("Enable steps") })
+        Text(calories?.let { "~${it.active} active · ${it.total} total kcal" } ?: "Calories —", style = MaterialTheme.typography.caption2)
+        if (!precise) {
+            Chip(onClick = { permission.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)) },
+                modifier = Modifier.fillMaxWidth(), label = { Text("Enable GPS") })
+        }
+        val draft = weightDraft
+        if (draft == null) {
+            Chip(onClick = { weightDraft = weight?.toInt() ?: 70 }, modifier = Modifier.fillMaxWidth(),
+                label = { Text(if (weight == null) "Set weight (kg)" else "Edit weight (kg)") })
+        } else {
+            Text("$draft kg")
+            Chip(onClick = { weightDraft = (draft - 1).coerceAtLeast(25) }, modifier = Modifier.fillMaxWidth(), label = { Text("−1 kg") })
+            Chip(onClick = { weightDraft = (draft + 1).coerceAtMost(350) }, modifier = Modifier.fillMaxWidth(), label = { Text("+1 kg") })
+            Chip(onClick = { c.cardio.setWeight(draft.toDouble()); weightDraft = null }, modifier = Modifier.fillMaxWidth(), label = { Text("Save weight") })
+            Chip(onClick = { weightDraft = null }, modifier = Modifier.fillMaxWidth(), label = { Text("Cancel") })
+        }
+    }
 }

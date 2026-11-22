@@ -21,6 +21,8 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import app.repulse.core.activity.OutdoorActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,6 +42,7 @@ import app.repulse.core.model.SessionStatus
 import app.repulse.core.model.SetEntry
 import app.repulse.core.model.SetId
 import app.repulse.core.model.formatDuration
+import app.repulse.core.model.formatNumber
 import app.repulse.core.workout.ActiveTime
 import app.repulse.core.workout.UserSettings
 import app.repulse.core.workout.WorkoutCommand
@@ -55,6 +58,9 @@ fun WorkoutScreen(nav: Navigator) {
     val active by c.active.collectAsStateWithLifecycle()
     val exercises by c.exercises.collectAsStateWithLifecycle()
     val settings by c.userSettings.collectAsStateWithLifecycle()
+    val liveHeartRate by c.lastPhoneHeartRate.collectAsStateWithLifecycle()
+    val outdoor = OutdoorActivity.of(active)
+    LaunchedEffect(active?.id, outdoor) { if (outdoor != null) c.cardio.ensureRunning() }
     val byId = remember(exercises) { exercises.associateBy { it.id } }
 
     var picking by remember { mutableStateOf(false) }
@@ -73,15 +79,41 @@ fun WorkoutScreen(nav: Navigator) {
 
         rememberTicker(1000)
         val paused = s.status == SessionStatus.PAUSED
-        Text(
-            (if (paused) "Paused" else "Active") + " · ${formatDuration(ActiveTime.elapsedMs(s.clock, c.clock) / 1000)} · ${s.liveSets.size} sets",
-            style = MaterialTheme.typography.titleMedium,
-        )
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { send(if (paused) WorkoutCommand.Resume else WorkoutCommand.Pause) }) { Text(if (paused) "Resume" else "Pause") }
-            Button(onClick = { confirmFinish = true }) { Text("Finish workout") }
+        val currentKind = s.currentExerciseId?.let { byId[it]?.kind }
+        val elapsed = ActiveTime.elapsedMs(s.clock, c.clock) / 1_000
+        if (outdoor != null) {
+            CardioDashboard(outdoor, s, elapsed, paused, { send(if (paused) WorkoutCommand.Resume else WorkoutCommand.Pause) }, { confirmFinish = true })
+        } else Panel(highlight = !paused) {
+            Eyebrow(if (paused) "Paused" else "Active time", accent = !paused)
+            Text(formatDuration(elapsed), style = MaterialTheme.typography.displayMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                if (currentKind == ExerciseKind.CARDIO) {
+                    val logged = s.liveSets.filter { it.exerciseId == s.currentExerciseId }
+                    val km = logged.sumOf { it.measurement.distance?.inMeters() ?: 0.0 } / 1_000
+                    val timed = logged.filter { it.measurement.distance != null }.sumOf { it.measurement.durationSec ?: 0 }
+                    val pace = if (km > 0 && timed > 0) formatDuration((timed / km).toLong()) else "—"
+                    StatTile(if (km > 0) formatNumber(km) else "—", "km", "Logged distance", Modifier.weight(1f))
+                    StatTile(pace, "/km", "Average pace", Modifier.weight(1f))
+                } else {
+                    StatTile(s.liveSets.size.toString(), null, "Sets", Modifier.weight(1f))
+                    StatTile(s.liveSets.sumOf { it.measurement.reps ?: 0 }.toString(), null, "Logged reps", Modifier.weight(1f))
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(
+                    onClick = { send(if (paused) WorkoutCommand.Resume else WorkoutCommand.Pause) },
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                ) { Text(if (paused) "Resume" else "Pause") }
+                Button(onClick = { confirmFinish = true }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                    Text("Finish")
+                }
+            }
         }
 
+        val heart = liveHeartRate?.takeIf { it.first == s.id.value }?.second
+        val bpm = app.repulse.core.model.HeartRate.current(heart, java.time.Instant.now())
+        if (bpm != null) StatTile(bpm.toString(), "bpm", "Watch heart rate", Modifier.fillMaxWidth())
+        if (outdoor == null) {
         SectionTitle("Exercises")
         if (s.exercises.isEmpty()) Hint("No exercises yet. Add one below.")
         s.exercises.forEachIndexed { i, se ->
@@ -137,7 +169,7 @@ fun WorkoutScreen(nav: Navigator) {
                             val m = form.toMeasurement(e.kind, null)
                             val err = c.controller.dispatch(s.id, WorkoutCommand.AddSet(SetId(c.controller.newSetId()), e.id, m)).errorText()
                             if (err != null) say(err) else {
-                                if (settings.autoStartRest) c.controller.dispatch(s.id, WorkoutCommand.StartRest(s.restSecFor(e.id, settings.defaultRestSec)))
+                                if (settings.autoStartRest && e.kind != ExerciseKind.CARDIO) c.controller.dispatch(s.id, WorkoutCommand.StartRest(s.restSecFor(e.id, 30)))
                             }
                         }
                     },
@@ -146,6 +178,7 @@ fun WorkoutScreen(nav: Navigator) {
             SetList(s.setsFor(e.id), onEdit = { editing = it }, onDelete = { deleting = it })
         }
         RestCard(s, ::say)
+        }
 
         if (picking) {
             ExercisePickerDialog(exercises, onPick = { ex -> picking = false; send(WorkoutCommand.AddExercise(ex.id)) }, onDismiss = { picking = false })
@@ -153,11 +186,11 @@ fun WorkoutScreen(nav: Navigator) {
         if (confirmFinish) {
             ConfirmDialog(
                 "Finish workout?",
-                "${s.liveSets.size} sets recorded. You can still correct sets in History.",
+                if (outdoor != null) "Save this outdoor workout to History?" else "${s.liveSets.size} sets recorded. You can still correct sets in History.",
                 "Finish",
                 onConfirm = {
                     scope.launch {
-                        c.controller.dispatch(s.id, WorkoutCommand.Finish)
+                        c.cardio.finish(s)
                         nav.home()
                         nav.go(Routes.session(s.id))
                     }

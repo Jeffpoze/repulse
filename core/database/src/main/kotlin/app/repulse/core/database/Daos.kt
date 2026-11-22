@@ -182,6 +182,9 @@ abstract class KvDao {
 
 @Dao
 abstract class HeartRateDao {
+    @Query("SELECT * FROM heart_rate_sample WHERE sessionId = :sessionId ORDER BY epochMs")
+    abstract fun observeSamples(sessionId: String): kotlinx.coroutines.flow.Flow<List<HeartRateSampleEntity>>
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     abstract suspend fun insert(samples: List<HeartRateSampleEntity>)
 
