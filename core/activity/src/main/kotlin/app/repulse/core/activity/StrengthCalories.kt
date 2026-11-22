@@ -13,3 +13,20 @@ fun strengthCalories(weightKg: Double?, activeSeconds: Long, met: Double = 3.5):
     val active = (met - 1.0) * weightKg * hours
     return CalorieEstimate(active.toInt(), total.toInt())
 }
+
+/**
+ * Calories the watch measured, split into active and total. Health Services reports total energy
+ * including resting, so resting (1 MET for the workout's active time) is taken off to get active
+ * calories, the figure NutriJournal counts. Needs body weight for that split; returns null without it.
+ */
+fun measuredCalories(totalKcal: Double?, weightKg: Double?, activeSeconds: Long): CalorieEstimate? {
+    if (totalKcal == null || !totalKcal.isFinite() || totalKcal <= 0.0) return null
+    if (weightKg == null || !weightKg.isFinite() || weightKg !in 25.0..350.0 || activeSeconds <= 0) return null
+    val resting = weightKg * activeSeconds / 3600.0
+    val active = (totalKcal - resting).coerceAtLeast(0.0)
+    return CalorieEstimate(active.toInt(), totalKcal.toInt(), measured = true)
+}
+
+/** The watch's measurement when there is one, otherwise [estimate]. */
+fun preferMeasured(totalKcal: Double?, weightKg: Double?, activeSeconds: Long, estimate: CalorieEstimate?): CalorieEstimate? =
+    measuredCalories(totalKcal, weightKg, activeSeconds) ?: estimate

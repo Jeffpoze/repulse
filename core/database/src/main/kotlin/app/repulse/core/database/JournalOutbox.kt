@@ -33,6 +33,10 @@ interface JournalOutboxDao {
     @Query("INSERT INTO nj_outbox(sessionId, updated, pending, suppressed) VALUES (:id, :updated, 0, 1) ON CONFLICT(sessionId) DO UPDATE SET suppressed = 1, pending = 0, updated = MAX(nj_outbox.updated, excluded.updated), wire = NULL")
     suspend fun suppress(id: String, updated: Long)
 
+    /** Sends a finished workout to NutriJournal again, e.g. after the watch's calories arrive. */
+    @Query("UPDATE nj_outbox SET updated = updated + 1, wire = NULL, pending = CASE WHEN suppressed = 0 THEN 1 ELSE 0 END WHERE sessionId = :id")
+    suspend fun requeue(id: String)
+
     @Query("DELETE FROM nj_outbox")
     suspend fun clear()
 

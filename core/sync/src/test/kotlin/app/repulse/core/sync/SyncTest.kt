@@ -155,6 +155,19 @@ class SyncTest {
         assertFalse(SyncRules.validSession(session("x", 0, "FINISHED")))
         assertFalse(SyncRules.validSet(SetRevisionDto("s", 1, "e", reps = 5000, completedAtMs = 0, offsetSec = 0)))
         assertFalse(SyncRules.validHeartRate(HeartRateDto("s", 0, 0)))
+        assertTrue(SyncRules.validCalories(CaloriesDto("s", 312.5)))
+        assertFalse(SyncRules.validCalories(CaloriesDto("s", -1.0)))
+        assertFalse(SyncRules.validCalories(CaloriesDto("s", Double.NaN)))
+        assertFalse(SyncRules.validCalories(CaloriesDto("", 10.0)))
+    }
+
+    @Test fun caloriesRoundTripAndOlderPeersStillDecode() {
+        val msg: SyncMessage = Snapshot(emptyList(), calories = listOf(CaloriesDto("w1", 250.0)), liveCalories = CaloriesDto("p1", 40.0))
+        assertEquals(msg, SyncJson.decodeFromString(SyncMessage.serializer(), SyncJson.encodeToString(SyncMessage.serializer(), msg)))
+        // A snapshot from a build without calories decodes with none.
+        val old = SyncJson.decodeFromString(SyncMessage.serializer(), """{"t":"snapshot","sessions":[]}""") as Snapshot
+        assertEquals(emptyList<CaloriesDto>(), old.calories)
+        assertEquals(null, old.liveCalories)
     }
 
     @Test fun messagesRoundTripAsJson() {

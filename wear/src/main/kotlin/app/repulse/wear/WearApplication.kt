@@ -12,6 +12,7 @@ import app.repulse.core.database.AndroidWorkoutClock
 import app.repulse.core.database.RepulseDatabase
 import app.repulse.core.database.RoomCatalogRepository
 import app.repulse.core.database.RoomEquipmentRepository
+import app.repulse.core.database.MeasuredCaloriesStore
 import app.repulse.core.database.RoomHeartRateRepository
 import app.repulse.core.database.SyncStore
 import app.repulse.core.lansync.WatchSyncClient
@@ -57,7 +58,9 @@ class WearContainer(context: Context) {
     val history: StateFlow<List<HistoryRow>> = sessions.observeHistory().stateIn(scope, SharingStarted.Eagerly, emptyList())
     private val appContext = context.applicationContext
     val heartRates = RoomHeartRateRepository(database)
-    val heartRate = HeartRateMonitor(appContext, scope, heartRates)
+    /** Calories the watch measured; synced to the phone with each finished workout. */
+    val measuredCalories = MeasuredCaloriesStore(database)
+    val heartRate = HeartRateMonitor(appContext, scope, heartRates) { id, kcal -> measuredCalories.record(id.value, kcal) }
     val syncStore = SyncStore(database)
 
     /** Home Wi-Fi sync with the paired phone. The phone can start a routine here. */
@@ -69,6 +72,10 @@ class WearContainer(context: Context) {
                     heartRate.last.value?.let { sample -> app.repulse.core.sync.HeartRateDto(id, sample.at.toEpochMilli(), bpm) }
                 }
             }
+        },
+        liveCalories = { id ->
+            if (id == null || active.value != null) null
+            else heartRate.calories.value?.takeIf { it.first.value == id }?.let { app.repulse.core.sync.CaloriesDto(id, it.second) }
         },
     ) { routineId ->
         when {
@@ -85,6 +92,8 @@ class WearContainer(context: Context) {
 
     init {
         scope.launch { Seeder.ensureSeeded(database) }
+        // Body weight from the phone (NutriJournal's or set there by hand). A weight set on the watch still wins.
+        scope.launch { syncStore.observeBodyWeight().collect { cardio.setJournalWeight(it) } }
     }
 
     fun vibrateRestDone() {

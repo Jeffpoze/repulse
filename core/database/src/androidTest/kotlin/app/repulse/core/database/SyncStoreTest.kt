@@ -11,6 +11,7 @@ import app.repulse.core.model.SetId
 import app.repulse.core.sync.Snapshot
 import app.repulse.core.workout.WorkoutCommand
 import app.repulse.core.workout.WorkoutController
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -58,6 +59,34 @@ class SyncStoreTest {
         val onPhone = RoomSessionRepository(phone).session(s.id)!!
         assertEquals(15, onPhone.liveSets.single().measurement.reps)
         assertEquals(120, RoomHeartRateRepository(phone).summary(s.id)!!.avgBpm)
+    }
+
+    @Test fun watchCaloriesReachThePhoneAndOnlyGrow() = runTest {
+        val c = controller(watch)
+        val s = c.start("Watch workout", null, listOf(Seed.Ids.WALL_PUSH_UP))
+        c.dispatch(s.id, WorkoutCommand.AddSet(SetId("a"), Seed.Ids.WALL_PUSH_UP, Measurement(reps = 15)))
+        MeasuredCaloriesStore(watch).record(s.id.value, 180.0)
+        c.dispatch(s.id, WorkoutCommand.Finish)
+
+        val snap = SyncStore(watch).exportSessions()
+        assertEquals(180.0, snap.calories.single().totalKcal, 0.001)
+        SyncStore(phone).apply(snap, acceptTemplates = false)
+        assertEquals(180.0, MeasuredCaloriesStore(phone).get(s.id.value)!!, 0.001)
+
+        // An older, smaller total never replaces a larger one.
+        SyncStore(phone).apply(snap.copy(calories = listOf(snap.calories.single().copy(totalKcal = 90.0))), acceptTemplates = false)
+        assertEquals(180.0, MeasuredCaloriesStore(phone).get(s.id.value)!!, 0.001)
+    }
+
+    @Test fun phoneSharesBodyWeightWithTheWatch() = runTest {
+        SyncStore(phone).shareBodyWeight(82.5)
+        val templates = SyncStore(phone).exportTemplates()
+        SyncStore(watch).apply(Snapshot(emptyList(), templates = templates), acceptTemplates = true)
+        assertEquals(82.5, SyncStore(watch).observeBodyWeight().first()!!, 0.001)
+
+        SyncStore(phone).shareBodyWeight(null)
+        SyncStore(watch).apply(Snapshot(emptyList(), templates = SyncStore(phone).exportTemplates()), acceptTemplates = true)
+        assertNull(SyncStore(watch).observeBodyWeight().first())
     }
 
     @Test fun phoneCorrectionAndDeletionFlowBackAndAreNotResurrected() = runTest {

@@ -1,6 +1,7 @@
 package app.repulse.core.database
 
 import androidx.room.withTransaction
+import app.repulse.core.sync.CaloriesDto
 import app.repulse.core.sync.Crypto
 import app.repulse.core.sync.ExerciseDto
 import app.repulse.core.sync.HeartRateDto
@@ -15,6 +16,9 @@ import app.repulse.core.sync.SetRevisionDto
 import app.repulse.core.sync.Snapshot
 import app.repulse.core.sync.SyncRules
 import app.repulse.core.sync.TemplatesDto
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import java.util.UUID
 
 data class Pairing(val peer: PeerInfo, val key: ByteArray)
@@ -29,6 +33,7 @@ class SyncStore(private val db: RepulseDatabase) {
     private val kv = db.kvDao()
     private val dao = db.syncDao()
     private val sessions = db.sessionDao()
+    private val measured = MeasuredCaloriesStore(db)
 
     suspend fun installationId(): String = db.withTransaction {
         kv.get(KEY_INSTALLATION) ?: UUID.randomUUID().toString().also { kv.put(KvEntity(KEY_INSTALLATION, it)) }
@@ -74,8 +79,23 @@ class SyncStore(private val db: RepulseDatabase) {
                 },
             )
         }
-        Snapshot(list, dao.shareableHeartRate().map { HeartRateDto(it.sessionId, it.epochMs, it.bpm) })
+        Snapshot(
+            list,
+            dao.shareableHeartRate().map { HeartRateDto(it.sessionId, it.epochMs, it.bpm) },
+            calories = list.mapNotNull { s -> measured.get(s.id)?.let { CaloriesDto(s.id, it) } },
+        )
     }
+
+    /** The phone shares the body weight it uses for calories (NutriJournal's or the one set by hand). */
+    suspend fun shareBodyWeight(kg: Double?) {
+        val value = kg?.takeIf { it.isFinite() && it in 25.0..350.0 }?.toString() ?: ""
+        if (kv.get(KEY_BODY_WEIGHT) != value) kv.put(KvEntity(KEY_BODY_WEIGHT, value))
+    }
+
+    /** The body weight the phone last shared, as received by the watch. */
+    fun observeBodyWeight(): Flow<Double?> = kv.observe(KEY_BODY_WEIGHT)
+        .map { v -> v?.toDoubleOrNull()?.takeIf { it.isFinite() && it in 25.0..350.0 } }
+        .distinctUntilChanged()
 
     /** The phone's catalog, routines, rods, presets and settings for the watch. */
     suspend fun exportTemplates(): TemplatesDto = db.withTransaction {
@@ -141,6 +161,9 @@ class SyncStore(private val db: RepulseDatabase) {
         }
         val hr = snapshot.heartRate.filter { SyncRules.validHeartRate(it) && it.sessionId in validIds }
         dao.insertHeartRate(hr.map { HeartRateSampleEntity(it.sessionId, it.epochMs, it.bpm) })
+        for (c in snapshot.calories) {
+            if (SyncRules.validCalories(c) && c.sessionId in validIds) measured.record(c.sessionId, c.totalKcal)
+        }
 
         if (acceptTemplates) snapshot.templates?.let { applyTemplates(it) }
         ApplyResult(sessionsApplied, revisionsApplied, hr.size)
@@ -168,6 +191,7 @@ class SyncStore(private val db: RepulseDatabase) {
         private const val KEY_PEER_NAME = "sync.peer_name"
         private const val KEY_PAIR_KEY = "sync.pair_key"
         private const val KEY_LAST_SYNC = "sync.last_ms"
-        private val SETTINGS_KEYS = listOf("settings.rest_sec", "settings.auto_rest", "settings.weight_unit")
+        private const val KEY_BODY_WEIGHT = "settings.body_weight_kg"
+        private val SETTINGS_KEYS = listOf("settings.rest_sec", "settings.auto_rest", "settings.weight_unit", KEY_BODY_WEIGHT)
     }
 }

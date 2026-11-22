@@ -148,6 +148,34 @@ fun HomeScreen(nav: Navigator) {
                     RecentWorkoutRow(row) { nav.go(Routes.session(row.id)) }
                 }
 
+                // Body weight and this week's calories, shared with NutriJournal.
+                val weightKg by c.cardio.weight.collectAsStateWithLifecycle()
+                val units by c.userSettings.collectAsStateWithLifecycle()
+                val journal by c.journal.status.collectAsStateWithLifecycle()
+                val weekStart = i?.weekStart
+                val weekKcal by androidx.compose.runtime.produceState<Int?>(null, weekStart, weightKg, history) {
+                    val start = weekStart ?: return@produceState
+                    val since = start.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant()
+                    val list = c.sessions.finishedSince(since).mapNotNull { s -> c.caloriesFor(s, weightKg)?.active }
+                    value = if (list.isEmpty() && weightKg == null) null else list.sum()
+                }
+                Eyebrow("Body & energy")
+                Panel(onClick = { nav.go(Routes.NUTRIJOURNAL) }) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val unit = units.weightUnit
+                        StatTile(weightKg?.let { formatNumber(it / unit.toKg) } ?: "—", unit.symbol, "Body weight", Modifier.weight(1f))
+                        StatTile(weekKcal?.toString() ?: "—", "cal", "Active this week", Modifier.weight(1f))
+                    }
+                    Hint(
+                        when {
+                            weightKg == null && !journal.connected -> "Connect NutriJournal or set your weight in a workout to see calories."
+                            weightKg == null -> "Waiting for a weight from NutriJournal."
+                            c.cardio.hasManualWeight() -> "Weight set by hand. Calories use your watch's measurement when it tracked the workout."
+                            else -> "Weight from NutriJournal. Calories use your watch's measurement when it tracked the workout and go to NutriJournal's Burned."
+                        },
+                    )
+                }
+
                 WatchSyncPanel()
 
                 // Muscle coverage.

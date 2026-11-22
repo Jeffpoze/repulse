@@ -1,5 +1,7 @@
 package app.repulse.wear
 
+import kotlin.math.roundToInt
+import app.repulse.core.activity.preferMeasured
 import android.Manifest
 import app.repulse.core.activity.CardioTracking
 import app.repulse.core.activity.OutdoorActivity
@@ -117,7 +119,8 @@ fun WearApp() {
         heartPermissionGranted = granted[heartRatePermission()] == true
         if (heartPermissionGranted && active != null) WorkoutService.ensureRunning(context)
     }
-    val askForHeartRate = { permissions.launch(arrayOf(heartRatePermission(), Manifest.permission.POST_NOTIFICATIONS)) }
+    // Activity recognition lets Health Services measure calories alongside heart rate.
+    val askForHeartRate = { permissions.launch(arrayOf(heartRatePermission(), Manifest.permission.ACTIVITY_RECOGNITION, Manifest.permission.POST_NOTIFICATIONS)) }
     // Whenever a workout is open (including after the process was recreated), keep the service up.
     LaunchedEffect(active?.id) {
         if (active != null) {
@@ -162,8 +165,10 @@ fun WearApp() {
         }
         composable(Dest.START) { entry ->
             val kind = WatchStart.of(entry.arguments?.getString("kind")) ?: WatchStart.CUSTOM
+            // Ask before Play, so Health Services starts the exercise with calories included. Asking
+            // only when heart rate was missing skipped activity recognition after an upgrade.
+            LaunchedEffect(Unit) { if (needsWorkoutPermissions(context)) askForHeartRate() }
             StartScreen(kind) {
-                if (!hasHeartRatePermission(context)) askForHeartRate()
                 nav.navigate(Dest.WORKOUT) { popUpTo(Dest.HOME) }
             }
         }
@@ -209,6 +214,8 @@ private fun HomeScreen(onWorkout: () -> Unit, onHistory: () -> Unit, onSync: () 
     val c = LocalWear.current
     val scope = rememberCoroutineScope()
     val active by c.active.collectAsStateWithLifecycle()
+    val bodyWeight by c.cardio.weight.collectAsStateWithLifecycle()
+    val units by c.userSettings.collectAsStateWithLifecycle()
     val phoneSession by c.sync.phoneWorkout.collectAsStateWithLifecycle()
     val watchContext = LocalContext.current
     val prompts = c.cardio.walkPrompts
@@ -241,6 +248,14 @@ private fun HomeScreen(onWorkout: () -> Unit, onHistory: () -> Unit, onSync: () 
         }
         promptStatus?.let { item { Text(it, textAlign = TextAlign.Center) } }
         syncChip(syncStatus, onSync)
+        bodyWeight?.let { kg ->
+            item {
+                Text(
+                    "Body weight ${formatWeight(kg, units.weightUnit)} · " + if (c.cardio.hasManualWeight()) "set on watch" else "from NutriJournal",
+                    style = MaterialTheme.typography.caption2, textAlign = TextAlign.Center,
+                )
+            }
+        }
         item { Text("Works offline. Syncs with your phone on home Wi-Fi.", style = MaterialTheme.typography.caption3, textAlign = TextAlign.Center) }
     }
 }
@@ -555,7 +570,13 @@ internal fun WatchCardioMetrics(session: app.repulse.core.model.WorkoutSession) 
     }
     val meters = reading?.takeIf { it.sessionId == session.id }?.meters ?: c.cardio.meters(session.id)
     val elapsed = ActiveTime.elapsedMs(session.clock, c.clock) / 1_000
-    val calories = walkingCalories(weight, elapsed, meters)
+    // The watch's measurement when Health Services tracked this walk, otherwise the estimate.
+    val measured by c.heartRate.calories.collectAsStateWithLifecycle()
+    val calories = steadyCalories(
+        session.id,
+        preferMeasured(measured?.takeIf { it.first == session.id }?.second, weight, elapsed, walkingCalories(weight, elapsed, meters)),
+    )
+    val settings by c.userSettings.collectAsStateWithLifecycle()
     androidx.compose.foundation.layout.Column(
         horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
         modifier = Modifier.fillMaxWidth(),
@@ -565,7 +586,7 @@ internal fun WatchCardioMetrics(session: app.repulse.core.model.WorkoutSession) 
         Text((reading?.takeIf { it.sessionId == session.id }?.steps ?: c.cardio.steps(session.id))?.let { "$it steps" } ?: "Steps —")
         if (!stepPermission) Chip(onClick = { requestSteps.launch(Manifest.permission.ACTIVITY_RECOGNITION) },
             modifier = Modifier.fillMaxWidth(), label = { Text("Enable steps") })
-        Text(calories?.let { "~${it.active} active · ${it.total} total kcal" } ?: "Calories —", style = MaterialTheme.typography.caption2)
+        Text(calories?.let { (if (it.measured) "" else "~") + "${it.active} active · ${it.total} total kcal" } ?: "Calories —", style = MaterialTheme.typography.caption2)
         if (!precise) {
             Chip(onClick = { permission.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)) },
                 modifier = Modifier.fillMaxWidth(), label = { Text("Enable GPS") })
@@ -573,7 +594,8 @@ internal fun WatchCardioMetrics(session: app.repulse.core.model.WorkoutSession) 
         val draft = weightDraft
         if (draft == null) {
             Chip(onClick = { weightDraft = weight?.toInt() ?: 70 }, modifier = Modifier.fillMaxWidth(),
-                label = { Text(if (weight == null) "Set weight (kg)" else "Edit weight (kg)") })
+                label = { Text(weight?.let { "Weight ${formatWeight(it, settings.weightUnit)}" } ?: "Set weight (kg)") },
+                secondaryLabel = weight?.let { { Text(if (c.cardio.hasManualWeight()) "Set on watch · edit (kg)" else "From NutriJournal · edit (kg)") } })
         } else {
             Text("$draft kg")
             Chip(onClick = { weightDraft = (draft - 1).coerceAtLeast(25) }, modifier = Modifier.fillMaxWidth(), label = { Text("−1 kg") })
@@ -583,3 +605,6 @@ internal fun WatchCardioMetrics(session: app.repulse.core.model.WorkoutSession) 
         }
     }
 }
+
+/** Body weight in the user's unit, e.g. "221 lb". */
+private fun formatWeight(kg: Double, unit: app.repulse.core.model.WeightUnit): String = "${(kg / unit.toKg).roundToInt()} ${unit.symbol}"

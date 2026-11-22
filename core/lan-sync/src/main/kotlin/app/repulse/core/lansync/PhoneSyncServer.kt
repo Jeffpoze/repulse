@@ -46,6 +46,8 @@ class PhoneSyncServer(
     private val onMerged: () -> Unit = {},
     private val liveWorkout: () -> String? = { null },
     private val onLiveHeartRate: suspend (app.repulse.core.sync.HeartRateDto) -> Unit = {},
+    /** The watch's running calorie total for the phone's live workout. */
+    private val onLiveCalories: suspend (app.repulse.core.sync.CaloriesDto) -> Unit = {},
     /** Title and paused state of the phone's live workout (shown on the watch). */
     private val liveTitle: () -> String? = { null },
     private val livePaused: () -> Boolean = { false },
@@ -206,6 +208,10 @@ class PhoneSyncServer(
                     val point = msg.liveHeartRate
                     if (point != null && point.sessionId == liveWorkout() && app.repulse.core.sync.SyncRules.validHeartRate(point)) {
                         onLiveHeartRate(point)
+                    }
+                    val kcal = msg.liveCalories
+                    if (kcal != null && kcal.sessionId == liveWorkout() && app.repulse.core.sync.SyncRules.validCalories(kcal)) {
+                        onLiveCalories(kcal)
                     }
                     if (msg.liveOnly) {
                         channel.send(liveSnapshot())

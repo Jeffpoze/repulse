@@ -4,9 +4,11 @@ import android.content.Context
 import androidx.work.*
 import app.repulse.core.activity.CardioTracking
 import app.repulse.core.activity.OutdoorActivity
+import app.repulse.core.activity.preferMeasured
 import app.repulse.core.activity.strengthCalories
 import app.repulse.core.activity.walkingCalories
 import app.repulse.core.database.JournalStore
+import app.repulse.core.database.MeasuredCaloriesStore
 import app.repulse.core.database.RoomHeartRateRepository
 import app.repulse.core.model.SessionId
 import app.repulse.core.model.SessionStatus
@@ -38,6 +40,7 @@ internal class NutriJournalSync(
     private val sessions: SessionRepository,
     private val heart: RoomHeartRateRepository,
     private val cardio: CardioTracking,
+    private val measured: MeasuredCaloriesStore,
 ) {
     private val pairing = JournalPairing(context)
     private val mutex = Mutex()
@@ -170,12 +173,14 @@ internal class NutriJournalSync(
         val steps = segments.flatMap { it.note.orEmpty().lines() }
             .firstNotNullOfOrNull { STEPS.find(it)?.groupValues?.get(1)?.toLongOrNull() }
         val weight = cardio.weight.value
-        val calories = when (type) {
+        val estimate = when (type) {
             OutdoorActivity.WALK -> walkingCalories(weight, activeSeconds, meters)
             OutdoorActivity.RUN -> strengthCalories(weight, activeSeconds, 9.8)
             OutdoorActivity.CYCLE -> strengthCalories(weight, activeSeconds, 7.5)
             null -> strengthCalories(weight, activeSeconds)
         }
+        // The watch's measurement, when it tracked this workout, beats the estimate.
+        val calories = preferMeasured(measured.get(s.id.value), weight, activeSeconds, estimate)
         val rate = heart.summary(s.id)
         val kind = when (type) {
             OutdoorActivity.WALK -> "walk"

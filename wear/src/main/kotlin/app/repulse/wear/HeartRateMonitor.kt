@@ -53,6 +53,13 @@ fun heartRatePermission(): String =
 fun hasHeartRatePermission(context: Context): Boolean =
     ContextCompat.checkSelfPermission(context, heartRatePermission()) == PackageManager.PERMISSION_GRANTED
 
+/** Activity recognition lets Health Services measure calories alongside heart rate. */
+fun hasActivityPermission(context: Context): Boolean =
+    ContextCompat.checkSelfPermission(context, Manifest.permission.ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_GRANTED
+
+/** Whether a workout start should still ask for heart rate or activity recognition (measured calories). */
+fun needsWorkoutPermissions(context: Context): Boolean = !hasHeartRatePermission(context) || !hasActivityPermission(context)
+
 /**
  * Health Services adapter. Starts an exercise only for a visible user-started workout, never
  * takes over another app's exercise, records only genuine plausible readings, and releases the
@@ -62,6 +69,8 @@ class HeartRateMonitor(
     private val context: Context,
     private val scope: CoroutineScope,
     private val repository: HeartRateRepository,
+    /** Stores the running calorie total for a workout this watch owns. */
+    private val onCalories: suspend (SessionId, Double) -> Unit = { _, _ -> },
 ) {
     private val client = HealthServices.getClient(context).exerciseClient
     private val mutex = Mutex()
@@ -74,6 +83,9 @@ class HeartRateMonitor(
     private val _last = MutableStateFlow<HeartRateSample?>(null)
     /** Last genuine reading; check [HeartRate.current] before showing it. */
     val last: StateFlow<HeartRateSample?> = _last
+    private val _calories = MutableStateFlow<Pair<SessionId, Double>?>(null)
+    /** Total calories (including resting) Health Services has measured for the tracked workout. */
+    val calories: StateFlow<Pair<SessionId, Double>?> = _calories
 
     private val callback = object : ExerciseUpdateCallback {
         override fun onRegistered() = Unit
@@ -96,6 +108,12 @@ class HeartRateMonitor(
                 _status.value = HrStatus.Tracking
                 if (!exportOnly) scope.launch { repository.add(sid, samples) }
             }
+            update.latestMetrics.getData(DataType.CALORIES_TOTAL)?.total
+                ?.takeIf { it.isFinite() && it in 0.0..20_000.0 }
+                ?.let { kcal ->
+                    _calories.value = sid to kcal
+                    if (!exportOnly) scope.launch { onCalories(sid, kcal) }
+                }
             val state = update.exerciseStateInfo
             if (state.state.isEnded && sessionId != null) {
                 _status.value = when (state.endReason) {
@@ -123,7 +141,7 @@ class HeartRateMonitor(
     @SuppressLint("RestrictedApi", "WrongConstant")
     suspend fun start(id: SessionId, phoneWorkout: Boolean = false) = mutex.withLock {
         if (sessionId == id && (_status.value == HrStatus.Tracking || _status.value == HrStatus.Acquiring)) return@withLock
-        if (sessionId != id) _last.value = null
+        if (sessionId != id) { _last.value = null; _calories.value = null }
         exportOnly = phoneWorkout
         if (!hasHeartRatePermission(context)) {
             _status.value = HrStatus.NeedsPermission
@@ -152,12 +170,22 @@ class HeartRateMonitor(
                 else -> {
                     sessionId = id
                     register()
-                    val config = ExerciseConfig.builder(type)
-                        .setDataTypes(setOf(DataType.HEART_RATE_BPM))
+                    // Calories need activity recognition; ask for them only when the watch supports and allows it.
+                    val withCalories = DataType.CALORIES_TOTAL in caps.getExerciseTypeCapabilities(type).supportedDataTypes &&
+                        hasActivityPermission(context)
+                    fun config(calories: Boolean) = ExerciseConfig.builder(type)
+                        .setDataTypes(if (calories) setOf(DataType.HEART_RATE_BPM, DataType.CALORIES_TOTAL) else setOf(DataType.HEART_RATE_BPM))
                         .setIsAutoPauseAndResumeEnabled(false)
                         .setIsGpsEnabled(false)
                         .build()
-                    client.startExerciseAsync(config).await()
+                    try {
+                        client.startExerciseAsync(config(withCalories)).await()
+                    } catch (e: Exception) {
+                        // Heart rate matters more than calories: retry without them.
+                        if (!withCalories) throw e
+                        Log.w(TAG, "Calories unavailable: ${e.javaClass.simpleName}")
+                        client.startExerciseAsync(config(false)).await()
+                    }
                 }
             }
             _status.value = HrStatus.Acquiring
@@ -181,6 +209,7 @@ class HeartRateMonitor(
             registered = false
         }
         _last.value = null
+        _calories.value = null
         _status.value = HrStatus.Off
     }
 

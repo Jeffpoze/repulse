@@ -41,4 +41,7 @@ object SyncRules {
             (r.rodsJson == null || r.rodsJson.length <= 4_000)
 
     fun validHeartRate(h: HeartRateDto): Boolean = h.bpm in 25..250 && h.sessionId.length <= MAX_ID
+
+    fun validCalories(c: CaloriesDto): Boolean =
+        c.sessionId.isNotBlank() && c.sessionId.length <= MAX_ID && c.totalKcal.isFinite() && c.totalKcal in 0.0..20_000.0
 }

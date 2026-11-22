@@ -50,6 +50,8 @@ class WatchSyncClient(
     private val scope: CoroutineScope,
     /** Starts the routine on this watch; returns an error message or null on success. */
     private val liveHeartRate: (String?) -> app.repulse.core.sync.HeartRateDto? = { null },
+    /** The watch's calorie total for the phone's live workout [String], if it measures one. */
+    private val liveCalories: (String?) -> app.repulse.core.sync.CaloriesDto? = { null },
     private val startRoutine: suspend (routineId: String) -> String?,
 ) {
     private val _status = MutableStateFlow<SyncStatus>(SyncStatus.NotPaired)
@@ -191,11 +193,12 @@ class WatchSyncClient(
             while (isActive && reader.isActive) {
                 val now = android.os.SystemClock.elapsedRealtime()
                 val sample = liveHeartRate(_phoneWorkout.value)
+                val kcal = liveCalories(_phoneWorkout.value)
                 if (forceFullSync || now - lastFullSync >= EXCHANGE_INTERVAL_MS) {
-                    channel.send(store.exportSessions().copy(liveHeartRate = sample))
+                    channel.send(store.exportSessions().copy(liveHeartRate = sample, liveCalories = kcal))
                     lastFullSync = now
                 } else {
-                    channel.send(Snapshot(emptyList(), liveOnly = true, liveHeartRate = sample))
+                    channel.send(Snapshot(emptyList(), liveOnly = true, liveHeartRate = sample, liveCalories = kcal))
                 }
                 forceFullSync = withTimeoutOrNull(if (_phoneWorkout.value == null) 10_000L else 4_000L) {
                     trigger.receive()
