@@ -58,6 +58,7 @@ jobs:
           ./gradlew --no-daemon --stacktrace \
             check \
             :mobile:lintDebug :wear:lintDebug \
+            :mobile:assembleRelease :wear:assembleRelease \
             :mobile:assembleDebug :wear:assembleDebug \
             :mobile:assembleDebugAndroidTest :wear:assembleDebugAndroidTest \
             :core:database:assembleDebugAndroidTest \
