@@ -128,6 +128,8 @@ fun WorkoutScreen(nav: Navigator) {
                     }
                 }
 
+                LiveDashboard(s, byId)
+
                 if (outdoor != null) {
                     CardioDashboard(outdoor, s, ActiveTime.elapsedMs(s.clock, c.clock) / 1_000, paused, { send(if (paused) WorkoutCommand.Resume else WorkoutCommand.Pause) }, { confirmFinish = true })
                 } else {
@@ -212,25 +214,10 @@ private fun StrengthLive(
     val index = s.currentIndex
     val se = s.exercises.getOrNull(index)
 
-    // Headline numbers.
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        BigMetric(s.liveSets.size.toString(), null, "Sets", Modifier.weight(1f), size = 72)
-        BigMetric(s.liveSets.sumOf { it.measurement.reps ?: 0 }.toString(), null, "Total reps", Modifier.weight(1f), size = 72)
-    }
-    // Calories (measured by the watch when it tracks this workout, otherwise estimated) and heart rate from the watch.
+    // Sets, reps, calories and heart rate are on the live dashboard above.
     val weight by c.cardio.weight.collectAsStateWithLifecycle()
     val units by c.userSettings.collectAsStateWithLifecycle()
-    val liveHr by c.lastPhoneHeartRate.collectAsStateWithLifecycle()
-    val measuredKcal by remember(s.id) { c.measuredCalories.observe(s.id.value) }.collectAsStateWithLifecycle(initialValue = null)
-    rememberTicker(1000)
-    val activeSeconds = ActiveTime.elapsedMs(s.clock, c.clock) / 1000
-    val kcal = app.repulse.core.activity.preferMeasured(measuredKcal, weight, activeSeconds, app.repulse.core.activity.strengthCalories(weight, activeSeconds))
-    val bpm = app.repulse.core.model.HeartRate.current(liveHr?.takeIf { it.first == s.id.value }?.second, java.time.Instant.now())
     var editWeight by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        BigMetric(kcal?.active?.toString() ?: "—", "cal", calorieLabel("Active calories", kcal), Modifier.weight(1f), size = 48)
-        BigMetric(bpm?.toString() ?: "—", "bpm", if (bpm != null) "Heart rate" else "Heart rate · open REPULSE on the watch", Modifier.weight(1f), valueColor = if (bpm != null) scheme.error else scheme.onSurface, size = 48)
-    }
     weight?.let { kg ->
         val unit = units.weightUnit
         Hint(

@@ -1,5 +1,6 @@
 package app.repulse.mobile.ui
 
+import app.repulse.core.activity.estimatedCalories
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.height

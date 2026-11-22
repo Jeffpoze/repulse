@@ -69,6 +69,8 @@ fun Pr3000Schematic(
     rodsBySide: Map<Side, List<Rod>> = emptyMap(),
     selectedRods: Set<RodId> = emptySet(),
     onToggleRod: (RodId) -> Unit = {},
+    /** False for a display-only drawing (the live dashboard): no station chips or rod button. */
+    controls: Boolean = true,
 ) {
     val scheme = MaterialTheme.colorScheme
     val labels = rememberTextMeasurer()
@@ -191,7 +193,7 @@ fun Pr3000Schematic(
             beam(p(.42f, roller), p(.58f, roller), leg, 10f)
             if (floorSeated) drawLine(scheme.primary, p(.35f, .94f), p(.65f, .94f), 4.dp.toPx(), StrokeCap.Round)
         }
-        FlowRow(
+        if (controls) FlowRow(
             Modifier.selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {

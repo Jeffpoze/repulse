@@ -118,8 +118,9 @@ internal fun StartScreen(kind: WatchStart, onStarted: () -> Unit) {
 }
 
 /**
- * The live workout as two pages: controls on the left, the main view on the right (shown
- * first). Swipe right from controls to leave.
+ * The live workout as pages: controls on the left, then the main view (shown first), energy
+ * and heart rate. Heart rate and the rest timer show on every tile. Swipe right from controls
+ * to leave.
  */
 @Composable
 internal fun LiveWorkoutPages(
@@ -131,10 +132,18 @@ internal fun LiveWorkoutPages(
     onExercises: () -> Unit,
     onFinish: () -> Unit,
 ) {
-    val pager = rememberPagerState(initialPage = 1) { 2 }
-    HorizontalPager(pager, Modifier.fillMaxSize().background(Color.Black)) { page ->
-        if (page == 0) ControlsPage(s, onExercises, onFinish, onEnableHeartRate)
-        else MainPage(s, rods, reps, onRods, onExercises, pageVisible = pager.currentPage == 1)
+    // Controls, then three tiles: the logger, energy (time, calories, burn rate) and heart rate.
+    val pager = rememberPagerState(initialPage = 1) { 4 }
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        HorizontalPager(pager, Modifier.fillMaxSize()) { page ->
+            when (page) {
+                0 -> ControlsPage(s, onExercises, onFinish, onEnableHeartRate)
+                1 -> MainPage(s, rods, reps, onRods, onExercises, pageVisible = pager.currentPage == 1)
+                2 -> EnergyTile(s)
+                else -> HeartTile(s)
+            }
+        }
+        PageDots(4, pager.currentPage, Modifier.align(Alignment.BottomCenter))
     }
 }
 
@@ -269,15 +278,8 @@ private fun MainPage(
                         GlyphIcon(Glyph.HEART, if (bpm != null) WearPalette.Coral else WearPalette.Muted, 13.dp)
                         Text(" ${bpm ?: "—"}", style = WatchNumber.copy(fontSize = 15.sp))
                     }
-                    val weightKg by c.cardio.weight.collectAsStateWithLifecycle()
-                    val measured by c.heartRate.calories.collectAsStateWithLifecycle()
-                    val seconds = ActiveTime.elapsedMs(s.clock, c.clock) / 1000
-                    // Health Services' measurement when it has one, otherwise the estimate.
-                    val kcal = app.repulse.core.activity.preferMeasured(
-                        measured?.takeIf { it.first == s.id }?.second, weightKg, seconds,
-                        app.repulse.core.activity.strengthCalories(weightKg, seconds),
-                    )
-                    val shown = steadyCalories(s.id, kcal)
+                    // Health Services' measurement when it has one, otherwise the shared estimate.
+                    val shown = watchCalories(s)
                     Text(elapsed + (shown?.let { " · " + (if (it.measured) "" else "~") + "${it.active} cal" } ?: ""), style = WatchNumber.copy(fontSize = 13.sp, color = if (paused) WearPalette.Muted else WearPalette.Lime))
                 }
                 if (e?.kind?.usesReps == true) {

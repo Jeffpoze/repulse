@@ -30,3 +30,15 @@ fun measuredCalories(totalKcal: Double?, weightKg: Double?, activeSeconds: Long)
 /** The watch's measurement when there is one, otherwise [estimate]. */
 fun preferMeasured(totalKcal: Double?, weightKg: Double?, activeSeconds: Long, estimate: CalorieEstimate?): CalorieEstimate? =
     measuredCalories(totalKcal, weightKg, activeSeconds) ?: estimate
+
+/**
+ * The calorie estimate for [s] by activity: walking from distance, running and cycling at fixed
+ * METs, strength at the resistance-training MET. Phone, watch and the NutriJournal export use it.
+ */
+fun estimatedCalories(s: app.repulse.core.model.WorkoutSession, weightKg: Double?, activeSeconds: Long, meters: Double): CalorieEstimate? =
+    when (OutdoorActivity.of(s)) {
+        OutdoorActivity.WALK -> walkingCalories(weightKg, activeSeconds, meters)
+        OutdoorActivity.RUN -> strengthCalories(weightKg, activeSeconds, 9.8)
+        OutdoorActivity.CYCLE -> strengthCalories(weightKg, activeSeconds, 7.5)
+        null -> strengthCalories(weightKg, activeSeconds)
+    }
