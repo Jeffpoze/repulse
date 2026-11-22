@@ -1,5 +1,8 @@
 package app.repulse.mobile.ui
 
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
@@ -13,14 +16,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.repulse.core.model.formatNumber
-import com.google.mlkit.vision.barcode.common.Barcode
-import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
-import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -30,12 +29,17 @@ internal fun JournalScreen(nav: Navigator) {
     val journal = c.journal
     val status by journal.status.collectAsStateWithLifecycle()
     val effectiveWeight by c.cardio.weight.collectAsStateWithLifecycle()
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var code by remember { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var confirmDisconnect by remember { mutableStateOf(false) }
+
+    var scanning by remember { mutableStateOf(false) }
+    val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        scanning = granted
+        if (!granted) message = "Camera permission was denied. Paste the code instead."
+    }
 
     fun pair(input: String) {
         if (busy) return
@@ -74,13 +78,21 @@ internal fun JournalScreen(nav: Navigator) {
         } else {
             Panel {
                 Hint("In NutriJournal, open Settings → Sync → Pairing code. This code grants access to your shared vault. REPULSE keeps only the body weight it needs and sends your finished workout summaries.")
-                Button(enabled = !busy, onClick = {
-                    message = null
-                    val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
-                    GmsBarcodeScanning.getClient(context, options).startScan()
-                        .addOnSuccessListener { result -> result.rawValue?.let(::pair) }
-                        .addOnFailureListener { message = "Scanner unavailable. Paste the code instead." }
-                }) { Text("Scan pairing QR") }
+                if (scanning) {
+                    JournalQrCamera(onCode = {
+                        scanning = false
+                        pair(it)
+                    }, onUnavailable = {
+                        scanning = false
+                        message = "Scanner unavailable. Paste the code instead."
+                    })
+                    OutlinedButton(onClick = { scanning = false }) { Text("Close scanner") }
+                } else {
+                    Button(enabled = !busy, onClick = {
+                        message = null
+                        cameraPermission.launch(Manifest.permission.CAMERA)
+                    }) { Text("Scan pairing QR") }
+                }
                 OutlinedTextField(
                     value = code, onValueChange = { code = it }, label = { Text("Pairing code") },
                     visualTransformation = PasswordVisualTransformation(), singleLine = true,

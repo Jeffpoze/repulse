@@ -59,8 +59,8 @@ internal class NutriJournalSync(
         try {
             mutex.withLock {
                 val vault = JournalWire.derive(secret).vault
-                store.selectVault(vault, System.currentTimeMillis())
                 pairing.save(secret)
+                store.selectVault(vault, System.currentTimeMillis())
                 refresh()
                 schedulePeriodic()
                 enqueue()
@@ -96,6 +96,9 @@ internal class NutriJournalSync(
             try {
                 val secret = pairing.load() ?: return@withLock true
                 val keys = try { JournalWire.derive(secret) } finally { secret.fill(0) }
+                if (store.read("vault") != keys.vault) {
+                    store.selectVault(keys.vault, System.currentTimeMillis())
+                }
                 val client = JournalClient(keys)
                 // Pull first so a known removal suppresses a queued edit before uploading.
                 var cursor = store.read("cursor")?.toLongOrNull() ?: 0L

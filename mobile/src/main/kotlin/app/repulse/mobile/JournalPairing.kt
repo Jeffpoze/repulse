@@ -28,7 +28,7 @@ internal class JournalPairing(context: Context) {
         }
     }
 
-    fun exists(): Boolean = file.exists()
+    fun exists(): Boolean = file.baseFile.exists()
 
     fun load(): ByteArray? {
         if (!exists()) return null
