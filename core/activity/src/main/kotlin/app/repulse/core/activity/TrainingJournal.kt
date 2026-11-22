@@ -24,6 +24,8 @@ data class JournalWorkout(
     val meters: Double,
     val outdoor: OutdoorActivity?,
     val bowflex: Boolean,
+    /** Best value per exercise in this workout (exercise id → the personal-best measure). */
+    val bests: Map<String, Double> = emptyMap(),
 ) {
     /** Average active calories a minute over the workout, or null for very short ones. */
     val burnRate: Double? get() = kcal?.let { averageRate(activeSeconds, it.active) }
@@ -130,4 +132,13 @@ data class Journal(
             return out
         }
     }
+}
+
+/**
+ * Awards in [after] that weren't in [before]: what the latest workout just earned (a longer streak,
+ * a new record, a milestone). Compared by title, which carries the number ("3-week streak").
+ */
+fun newAwards(before: List<Award>, after: List<Award>): List<Award> {
+    val old = before.map { it.title }.toSet()
+    return after.filter { it.title !in old }
 }

@@ -74,16 +74,7 @@ data class Insights(
             for (s in done) for (set in s.liveSets) {
                 val e = exercises[set.exerciseId] ?: continue
                 val m = set.measurement
-                val candidate = when (e.kind) {
-                    ExerciseKind.ROD_MACHINE -> m.rods?.let { r ->
-                        val total = (r.picks.sumOf { it.nominalLb }).toDouble()
-                        PersonalBest(e.id, e.name, total, "lb", "nominal rods (both sides)", m.reps, set.completedAt)
-                    }
-                    ExerciseKind.EXTERNAL_WEIGHT -> m.weight?.let { PersonalBest(e.id, e.name, it.to(WeightUnit.LB), "lb", "weight", m.reps, set.completedAt) }
-                    ExerciseKind.BODYWEIGHT -> m.reps?.let { PersonalBest(e.id, e.name, it.toDouble(), "reps", "reps", it, set.completedAt) }
-                    ExerciseKind.TIMED_HOLD -> m.durationSec?.let { PersonalBest(e.id, e.name, it.toDouble(), "s", "hold", null, set.completedAt) }
-                    ExerciseKind.CARDIO -> m.distance?.let { PersonalBest(e.id, e.name, it.inMeters() / 1000.0, "km", "distance", null, set.completedAt) }
-                } ?: continue
+                val candidate = bestOf(e, m, set.completedAt) ?: continue
                 val old = bests[e.id]
                 val better = old == null || candidate.value > old.value ||
                     (candidate.value == old.value && (candidate.reps ?: 0) > (old.reps ?: 0))
@@ -113,4 +104,28 @@ data class Insights(
             )
         }
     }
+}
+
+/**
+ * What a set counts for in personal bests: nominal rods (both sides) for the PR3000, weight in lb,
+ * reps for bodyweight, seconds for holds, km for cardio. Null when the set has none of that.
+ */
+fun bestOf(e: Exercise, m: app.repulse.core.model.Measurement, at: Instant): PersonalBest? = when (e.kind) {
+    ExerciseKind.ROD_MACHINE -> m.rods?.takeIf { !it.isEmpty }?.let { r ->
+        PersonalBest(e.id, e.name, r.picks.sumOf { it.nominalLb }.toDouble(), "lb", "nominal rods (both sides)", m.reps, at)
+    }
+    ExerciseKind.EXTERNAL_WEIGHT -> m.weight?.let { PersonalBest(e.id, e.name, it.to(WeightUnit.LB), "lb", "weight", m.reps, at) }
+    ExerciseKind.BODYWEIGHT -> m.reps?.let { PersonalBest(e.id, e.name, it.toDouble(), "reps", "reps", it, at) }
+    ExerciseKind.TIMED_HOLD -> m.durationSec?.let { PersonalBest(e.id, e.name, it.toDouble(), "s", "hold", null, at) }
+    ExerciseKind.CARDIO -> m.distance?.let { PersonalBest(e.id, e.name, it.inMeters() / 1000.0, "km", "distance", null, at) }
+}
+
+/**
+ * A set that beats [previous] (your best from finished workouts) and every earlier set of the same
+ * exercise in this workout. Null when it doesn't, or when there's no earlier best to beat.
+ */
+fun newRecord(candidate: PersonalBest?, previous: PersonalBest?, earlierThisWorkout: List<PersonalBest>): PersonalBest? {
+    if (candidate == null || previous == null) return null
+    val bar = maxOf(previous.value, earlierThisWorkout.maxOfOrNull { it.value } ?: Double.NEGATIVE_INFINITY)
+    return candidate.takeIf { it.value > bar }
 }

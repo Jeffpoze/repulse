@@ -2,6 +2,9 @@ package app.repulse.mobile.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,7 +45,7 @@ import app.repulse.core.workout.Insights
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-private enum class ProgressTab(val title: String) { OVERVIEW("Overview"), PAST("Past workouts"), AWARDS("Awards") }
+internal enum class ProgressTab(val title: String) { OVERVIEW("Overview"), CALENDAR("Calendar"), PAST("Past workouts"), AWARDS("Achievements") }
 
 /** The Progress tab: an overview journal, the list of past workouts and awards. */
 @Composable
@@ -52,9 +55,16 @@ internal fun ProgressScreen(nav: Navigator) {
     val journal by c.trainingJournal.collectAsStateWithLifecycle()
     val exercises by c.exercises.collectAsStateWithLifecycle()
     val rows by c.history.collectAsStateWithLifecycle()
+    val achievements by c.achievements.collectAsStateWithLifecycle()
+    val workouts by c.journalWorkouts.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(ProgressTab.OVERVIEW) }
+    // Another screen can ask for a tab (Summary's "Show all" opens Achievements).
+    val request by c.progressTabRequest.collectAsStateWithLifecycle()
+    androidx.compose.runtime.LaunchedEffect(request) {
+        request?.let { name -> ProgressTab.entries.firstOrNull { it.name == name }?.let { tab = it }; c.progressTabRequest.value = null }
+    }
     RepulseScaffold(title = "Progress", onBack = null) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (t in ProgressTab.entries) FilterChip(selected = tab == t, onClick = { tab = t }, label = { Text(t.title) })
         }
         when (tab) {
@@ -66,8 +76,14 @@ internal fun ProgressScreen(nav: Navigator) {
                 GoalRings(insights)
                 ProgressPanel(insights, exercises)
             }
+            ProgressTab.CALENDAR -> WorkoutCalendar(rows, workouts.orEmpty(), achievements.orEmpty(), nav)
             ProgressTab.PAST -> HistoryList(rows, nav)
-            ProgressTab.AWARDS -> AwardsList(journal?.awards.orEmpty())
+            ProgressTab.AWARDS -> {
+                achievements?.let { AchievementsGrid(it) }
+                // Your records (most calories, longest, heaviest rods…) under the badges.
+                val records = journal?.awards.orEmpty().filter { it.kind == Award.Kind.RECORD || it.kind == Award.Kind.STRENGTH }
+                if (records.isNotEmpty()) AwardsList(records)
+            }
         }
     }
 }
@@ -222,6 +238,85 @@ private fun AwardsList(awards: List<Award>) {
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * A month of training: days with a workout get a mint dot, days that earned a badge a gold ring.
+ * Tap a day for its workouts and badges.
+ */
+@Composable
+private fun WorkoutCalendar(
+    rows: List<app.repulse.core.workout.HistoryRow>,
+    workouts: List<JournalWorkout>,
+    achievements: List<app.repulse.core.activity.Achievement>,
+    nav: Navigator,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val zone = ZoneId.systemDefault()
+    var monthKey by rememberSaveable { mutableStateOf(java.time.YearMonth.now(zone).toString()) }
+    val month = java.time.YearMonth.parse(monthKey)
+    var picked by rememberSaveable { mutableStateOf<String?>(java.time.LocalDate.now(zone).toString()) }
+    fun day(i: java.time.Instant) = i.atZone(zone).toLocalDate()
+    val finished = rows.filter { it.status == app.repulse.core.model.SessionStatus.FINISHED }
+    val workoutDays = finished.groupBy { day(it.startedAt) }
+    val dateOf = workouts.associate { it.id to day(it.startedAt) }
+    val badgeDays = achievements.flatMap { a -> a.earned?.workouts.orEmpty().mapNotNull { id -> dateOf[id]?.let { it to a } } }
+        .groupBy({ it.first }, { it.second })
+
+    Panel {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.TextButton(onClick = { monthKey = month.minusMonths(1).toString() }) { Text("‹") }
+            Text(
+                month.format(DateTimeFormatter.ofPattern("MMMM yyyy")), style = MaterialTheme.typography.titleMedium,
+                textAlign = TextAlign.Center, modifier = Modifier.weight(1f),
+            )
+            androidx.compose.material3.TextButton(onClick = { monthKey = month.plusMonths(1).toString() }) { Text("›") }
+        }
+        Row(Modifier.fillMaxWidth()) {
+            for (d in listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")) {
+                Text(d, style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+            }
+        }
+        val first = month.atDay(1)
+        val lead = first.dayOfWeek.value - 1
+        val cells = List(lead) { null } + (1..month.lengthOfMonth()).map { month.atDay(it) }
+        cells.chunked(7).forEach { week ->
+            Row(Modifier.fillMaxWidth()) {
+                week.forEach { date ->
+                    Box(Modifier.weight(1f).padding(2.dp), contentAlignment = Alignment.Center) {
+                        if (date != null) {
+                            val trained = workoutDays.containsKey(date)
+                            val badges = badgeDays[date].orEmpty()
+                            val selected = picked == date.toString()
+                            Column(
+                                Modifier.size(44.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                                    .background(if (selected) scheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent)
+                                    .then(if (badges.isNotEmpty()) Modifier.border(2.dp, androidx.compose.ui.graphics.Color(0xFFFFC94D), androidx.compose.foundation.shape.CircleShape) else Modifier)
+                                    .pressable { picked = date.toString() },
+                                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+                            ) {
+                                Text("${date.dayOfMonth}", style = MaterialTheme.typography.bodyMedium, color = if (date == java.time.LocalDate.now(zone)) scheme.primary else scheme.onSurface)
+                                Box(Modifier.size(5.dp).clip(androidx.compose.foundation.shape.CircleShape).background(if (trained) scheme.primary else androidx.compose.ui.graphics.Color.Transparent))
+                            }
+                        }
+                    }
+                }
+                repeat(7 - week.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+        Hint("Dot: a workout that day. Gold ring: a badge earned that day.")
+    }
+
+    picked?.let { java.time.LocalDate.parse(it) }?.let { date ->
+        Eyebrow(date.format(DateTimeFormatter.ofPattern("EEEE d MMMM")))
+        val list = workoutDays[date].orEmpty()
+        if (list.isEmpty()) Hint("No workouts this day.")
+        for (row in list) RecentWorkoutRow(row) { nav.go(Routes.session(row.id)) }
+        badgeDays[date]?.distinctBy { it.badge.id }?.let { earned ->
+            Text("Earned this day", style = MaterialTheme.typography.titleSmall)
+            BadgeRow(earned)
         }
     }
 }

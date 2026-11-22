@@ -262,20 +262,37 @@ private fun StrengthLive(
                 Button(onClick = { nav.go(Routes.PR3000) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("Open PR3000") }
             } else {
                 val form = remember(e.id) { SetFormState(reps = se.targetReps?.toString().orEmpty(), weightUnit = settings.weightUnit) }
+                var feedback by remember(e.id) { mutableStateOf<LoggedSet?>(null) }
                 SetFields(e.kind, form)
                 Button(
                     enabled = !paused,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp),
                     onClick = {
+                        val m = form.toMeasurement(e.kind, null)
+                        val earlier = s.setsFor(e.id).map { it.measurement }
+                        val previousBest = c.insights.value?.bests?.firstOrNull { it.exerciseId == e.id }
                         scope.launch {
-                            val m = form.toMeasurement(e.kind, null)
                             val err = c.controller.dispatch(s.id, WorkoutCommand.AddSet(SetId(c.controller.newSetId()), e.id, m)).errorText()
-                            if (err != null) say(err) else if (settings.autoStartRest && e.kind != ExerciseKind.CARDIO) {
-                                c.controller.dispatch(s.id, WorkoutCommand.StartRest(s.restSecFor(e.id, settings.defaultRestSec)))
+                            if (err != null) say(err) else {
+                                recordMessage(e, m, previousBest, earlier)?.let(say)
+                                if (settings.autoStartRest && e.kind != ExerciseKind.CARDIO) {
+                                    c.controller.dispatch(s.id, WorkoutCommand.StartRest(s.restSecFor(e.id, settings.defaultRestSec)))
+                                }
+                                if (e.kind != ExerciseKind.CARDIO) feedback = LoggedSet(e, m)
                             }
                         }
                     },
-                ) { Text("Record set", style = MaterialTheme.typography.titleMedium) }
+                ) {
+                    // Logs the reps above as done, e.g. 10 of a planned 12; the next set starts from them.
+                    Text("End set" + (form.reps.toIntOrNull()?.takeIf { e.kind.usesReps }?.let { " · $it reps" } ?: ""), style = MaterialTheme.typography.titleMedium)
+                }
+                feedback?.let { logged ->
+                    SetFeedbackDialog(logged, null, onApply = { next ->
+                        next.reps?.let { form.reps = it.toString() }
+                        next.weight?.let { form.weight = app.repulse.core.model.formatNumber(it.value); form.weightUnit = it.unit }
+                        next.durationSec?.let { form.minutes = (it / 60).toString(); form.seconds = (it % 60).toString() }
+                    }, onDismiss = { feedback = null })
+                }
             }
             TargetsEditor(se, settings.defaultRestSec) { sets, r, rest -> send(WorkoutCommand.SetTargets(index, sets, r, rest)) }
             SetList(s.setsFor(e.id), onEdit = onEdit, onDelete = onDelete)

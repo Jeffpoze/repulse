@@ -15,7 +15,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /** REPULSE's own activity and tab glyphs, drawn as thick rounded strokes on a 24-unit grid. */
-enum class Glyph { WALK, RUN, CYCLE, PUSH_UP, WALL_PUSH_UP, MACHINE, CUSTOM, SUMMARY, WORKOUT, PROGRESS, PLAY, PAUSE, CLOSE, CHEVRON_UP, HEART, PLUS, BACK }
+enum class Glyph { WALK, RUN, CYCLE, PUSH_UP, WALL_PUSH_UP, MACHINE, CUSTOM, SUMMARY, WORKOUT, PROGRESS, PLAY, PAUSE, CLOSE, CHEVRON_UP, HEART, PLUS, BACK, MINUS, STAR, FLAME, BOLT, CALENDAR, TROPHY, CHECK }
 
 @Composable
 fun GlyphIcon(glyph: Glyph, color: Color, size: Dp = 24.dp, modifier: Modifier = Modifier) {
@@ -109,6 +109,13 @@ private fun DrawScope.draw(glyph: Glyph, color: Color) {
         Glyph.CHEVRON_UP -> line(6f to 15f, 12f to 9f, 18f to 15f)
         Glyph.BACK -> line(15f to 5f, 8f to 12f, 15f to 19f)
         Glyph.PLUS -> { line(12f to 5f, 12f to 19f); line(5f to 12f, 19f to 12f) }
+        Glyph.MINUS -> line(5f to 12f, 19f to 12f)
+        Glyph.CHECK -> line(5f to 12.5f, 10f to 17.5f, 19f to 7f)
+        Glyph.STAR -> line(12f to 4f, 14.4f to 9.5f, 20f to 9.8f, 15.6f to 13.6f, 17f to 19.5f, 12f to 16.3f, 7f to 19.5f, 8.4f to 13.6f, 4f to 9.8f, 9.6f to 9.5f, 12f to 4f)
+        Glyph.FLAME -> line(12f to 20f, 7.5f to 16f, 8f to 11f, 11f to 7.5f, 12f to 4f, 14f to 9f, 16.5f to 11f, 16.5f to 16f, 12f to 20f)
+        Glyph.BOLT -> line(13.5f to 4f, 7f to 13f, 12f to 13f, 10.5f to 20f, 17f to 11f, 12f to 11f, 13.5f to 4f)
+        Glyph.CALENDAR -> { line(5f to 7f, 19f to 7f, 19f to 19f, 5f to 19f, 5f to 7f); line(5f to 11f, 19f to 11f); line(9f to 4.5f, 9f to 8.5f); line(15f to 4.5f, 15f to 8.5f) }
+        Glyph.TROPHY -> { line(8f to 5f, 16f to 5f, 16f to 10f, 12f to 14f, 8f to 10f, 8f to 5f); line(12f to 14f, 12f to 18f); line(8.5f to 19f, 15.5f to 19f); line(8f to 7f, 5f to 7f, 5f to 9f, 8f to 11f); line(16f to 7f, 19f to 7f, 19f to 9f, 16f to 11f) }
         Glyph.HEART -> {
             val heart = Path().apply {
                 moveTo(12f * u, 20f * u)

@@ -69,6 +69,19 @@ class TrainingJournalTest {
         assertTrue(titles.contains("First watch-measured workout"))
     }
 
+    @Test fun newAwardsAreWhatTheLatestWorkoutEarned() {
+        val before = Journal.compute(listOf(w("2026-11-09", 80, rods = 120, title = "Bowflex")), now, zone).awards
+        val after = Journal.compute(
+            listOf(w("2026-11-09", 80, rods = 120, title = "Bowflex"), w("2026-11-16", 150, rods = 140, title = "Bowflex")),
+            now, zone,
+        ).awards
+        val earned = newAwards(before, after).map { it.title }
+        assertTrue(earned.contains("Heaviest rods: 140 lb"))
+        assertTrue(earned.contains("Most calories: 150 cal"))
+        assertTrue(earned.contains("2-week streak"))
+        assertTrue(earned.none { it == "First workout" || it == "First Bowflex workout" })
+    }
+
     @Test fun burnRateIsAverageActiveCaloriesPerMinute() {
         assertEquals(5.0, w("2026-11-20", 150, minutes = 30).burnRate!!, 0.001)
     }

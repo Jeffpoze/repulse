@@ -29,6 +29,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
@@ -220,11 +223,29 @@ private fun StrengthCard(
             nav.replace(Routes.WORKOUT)
         }
     }, playEnabled = idle, live = live) {
+        // Reps adjust one at a time with − and +; sets and rest step through common choices.
+        RepsStepper(reps, onChange = { reps = it })
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OptionTile("$sets", true, { sets = SET_CHOICES.after(sets) }, Modifier.weight(1f), "sets")
-            OptionTile("$reps", true, { reps = REP_CHOICES.after(reps) }, Modifier.weight(1f), "reps")
             OptionTile("${rest}s", true, { rest = REST_CHOICES.after(rest) }, Modifier.weight(1f), "rest")
         }
+    }
+}
+
+/** "−  10 reps  +" on a strength card: big targets for a quick change before pressing play. */
+@Composable
+private fun RepsStepper(reps: Int, onChange: (Int) -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(RoundedCornerShape(20.dp)).background(scheme.primaryContainer).padding(horizontal = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CircleButton(Glyph.MINUS, "Fewer reps", { onChange((reps - 1).coerceAtLeast(1)) }, size = 52.dp, tint = scheme.primary)
+        Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("$reps", style = NumberStyle.copy(fontSize = 28.sp), color = scheme.primary)
+            Text("reps per set", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+        }
+        CircleButton(Glyph.PLUS, "More reps", { onChange((reps + 1).coerceAtMost(app.repulse.core.model.Limits.MAX_REPS)) }, size = 52.dp, tint = scheme.primary)
     }
 }
 

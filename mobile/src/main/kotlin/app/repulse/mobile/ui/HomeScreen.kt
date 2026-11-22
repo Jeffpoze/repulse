@@ -176,6 +176,19 @@ fun HomeScreen(nav: Navigator) {
                     )
                 }
 
+                // Awards: your latest badges, like the Fitness app's Summary.
+                val achievements by c.achievements.collectAsStateWithLifecycle()
+                achievements?.filter { it.unlocked }?.sortedByDescending { it.earned!!.latest }?.take(6)?.takeIf { it.isNotEmpty() }?.let { recent ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Eyebrow("Awards", Modifier.weight(1f))
+                        androidx.compose.material3.TextButton(onClick = {
+                            c.progressTabRequest.value = ProgressTab.AWARDS.name
+                            nav.tab(Routes.PROGRESS)
+                        }) { Text("Show all") }
+                    }
+                    Panel { BadgeRow(recent) }
+                }
+
                 WatchSyncPanel()
 
                 // Muscle coverage.

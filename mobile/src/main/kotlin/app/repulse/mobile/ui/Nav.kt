@@ -85,6 +85,10 @@ fun RepulseNav() {
     val nav = Navigator({ stack }, { stack = it })
     BackHandler(enabled = stack.size > 1) { nav.back() }
     val route = stack.last()
+    // Celebrate badges a just-finished workout earned, wherever you are in the app.
+    val container = LocalContainer.current
+    val celebrate by container.celebration.collectAsStateWithLifecycle()
+    if (celebrate.isNotEmpty()) CelebrationDialog(celebrate) { container.celebration.value = emptyList() }
 
     // Surface sets the default text colour for every screen (otherwise plain Text falls back to black).
     androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {

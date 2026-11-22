@@ -167,6 +167,7 @@ private fun MainPage(
     var rotary by remember { mutableFloatStateOf(0f) }
     var now by remember { mutableStateOf(Instant.now()) }
     var flash by remember { mutableStateOf<String?>(null) }
+    var rating by remember { mutableStateOf<Triple<app.repulse.core.model.Exercise, Measurement, RodSelection?>?>(null) }
     LaunchedEffect(Unit) { while (true) { delay(250); now = Instant.now() } }
     LaunchedEffect(pageVisible) { if (pageVisible) { delay(80); runCatching { focus.requestFocus() } } }
 
@@ -284,18 +285,65 @@ private fun MainPage(
                     Text(elapsed + (shown?.let { " · " + (if (it.measured) "" else "~") + "${it.active} cal" } ?: ""), style = WatchNumber.copy(fontSize = 13.sp, color = if (paused) WearPalette.Muted else WearPalette.Lime))
                 }
                 if (e?.kind?.usesReps == true) {
-                    RoundGlyphButton(Glyph.CHECK, "Log ${reps.value} reps", {
-                        val load = if (e.kind == ExerciseKind.ROD_MACHINE) RodMath.snapshot(RodSelection(rods.value.map { app.repulse.core.model.RodId(it) }.toSet()), inventory) else null
+                    // Ends the set with the reps shown (turn the bezel first if you did fewer), then asks how it was.
+                    RoundGlyphButton(Glyph.CHECK, "End set, ${reps.value} reps", {
+                        val selection = RodSelection(rods.value.map { app.repulse.core.model.RodId(it) }.toSet())
+                        val load = if (e.kind == ExerciseKind.ROD_MACHINE) RodMath.snapshot(selection, inventory) else null
+                        val m = Measurement(reps = reps.value, rods = load)
                         scope.launch {
-                            val o = c.controller.dispatch(s.id, WorkoutCommand.AddSet(SetId(c.controller.newSetId()), e.id, Measurement(reps = reps.value, rods = load)))
+                            val o = c.controller.dispatch(s.id, WorkoutCommand.AddSet(SetId(c.controller.newSetId()), e.id, m))
                             flash = (o as? Outcome.Rejected)?.error?.message() ?: "LOGGED"
-                            if (o is Outcome.Ok && settings.autoStartRest) c.controller.dispatch(s.id, WorkoutCommand.StartRest(s.restSecFor(e.id, settings.defaultRestSec)))
+                            if (o is Outcome.Ok) {
+                                if (settings.autoStartRest) c.controller.dispatch(s.id, WorkoutCommand.StartRest(s.restSecFor(e.id, settings.defaultRestSec)))
+                                rating = Triple(e, m, selection.takeIf { e.kind == ExerciseKind.ROD_MACHINE })
+                            }
                             delay(1_500)
-                            flash = null
+                            if (flash == "LOGGED") flash = null
                         }
                     }, size = 44.dp, primary = true, enabled = !paused)
                 }
             }
+        }
+        rating?.let { (ex, m, selection) ->
+            WatchSetFeedback(ex, m, selection, inventory, onDone = { next ->
+                rating = null
+                if (next != null) {
+                    next.reps?.let { reps.value = it.coerceIn(1, 999) }
+                    next.rods?.let { sel -> rods.value = sel.rodIds.map { it.value } }
+                    flash = next.message.removePrefix("Next set: ")
+                    scope.launch { delay(3_000); flash = null }
+                }
+            })
+        }
+    }
+}
+
+/** "How was it?" after a set on the watch: three big choices, then the suggestion is applied. */
+@Composable
+private fun WatchSetFeedback(
+    exercise: app.repulse.core.model.Exercise,
+    done: Measurement,
+    selection: RodSelection?,
+    inventory: app.repulse.core.model.RodInventory,
+    onDone: (app.repulse.core.workout.SetSuggestion?) -> Unit,
+) {
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .94f)), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("How was it?", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = WearPalette.Mint)
+            for (feel in app.repulse.core.workout.SetFeel.entries) {
+                Text(
+                    feel.label,
+                    fontSize = 15.sp,
+                    color = if (feel == app.repulse.core.workout.SetFeel.NORMAL) Color.Black else Color.White,
+                    modifier = Modifier.clip(CircleShape)
+                        .background(if (feel == app.repulse.core.workout.SetFeel.NORMAL) WearPalette.Lime else WearPalette.CardHigh)
+                        .watchPressable {
+                            onDone(app.repulse.core.workout.SetCoach.suggest(exercise.kind, feel, done, inventory, selection).takeIf { it.changes })
+                        }
+                        .padding(horizontal = 28.dp, vertical = 8.dp),
+                )
+            }
+            Text("Skip", fontSize = 11.sp, color = WearPalette.Muted, modifier = Modifier.watchPressable { onDone(null) }.padding(4.dp))
         }
     }
 }
