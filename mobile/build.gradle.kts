@@ -71,6 +71,8 @@ dependencies {
     implementation(project(":core:activity"))
     implementation(project(":core:lan-sync"))
     implementation(libs.androidx.core.ktx)
+    // OpenStreetMap tiles for workout routes (no API key).
+    implementation(libs.osmdroid.android)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(platform(libs.compose.bom))

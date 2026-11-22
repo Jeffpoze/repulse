@@ -42,6 +42,10 @@ object SyncRules {
 
     fun validHeartRate(h: HeartRateDto): Boolean = h.bpm in 25..250 && h.sessionId.length <= MAX_ID
 
+    fun validRoutePoint(p: RoutePointDto): Boolean =
+        p.sessionId.length <= MAX_ID && p.lat.isFinite() && p.lon.isFinite() && p.lat in -90.0..90.0 && p.lon in -180.0..180.0 &&
+            p.acc.isFinite() && p.acc in 0f..200f && (p.alt == null || p.alt in -500.0..9_000.0)
+
     fun validCalories(c: CaloriesDto): Boolean =
         c.sessionId.isNotBlank() && c.sessionId.length <= MAX_ID && c.totalKcal.isFinite() && c.totalKcal in 0.0..20_000.0
 }

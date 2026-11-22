@@ -9,7 +9,7 @@ import app.repulse.mobile.AppContainer
 /** Calories for a finished workout: the watch's measurement when it tracked it, otherwise the estimate. */
 internal suspend fun AppContainer.caloriesFor(s: WorkoutSession, weightKg: Double?): CalorieEstimate? {
     val activeSeconds = s.clock.accumulatedMs / 1000
-    return preferMeasured(measuredCalories.get(s.id.value), weightKg, activeSeconds, estimatedCalories(s, weightKg, activeSeconds, cardio.meters(s.id)))
+    return preferMeasured(measuredCalories.get(s.id.value), weightKg, activeSeconds, estimatedCalories(s, weightKg, activeSeconds, cardio.distanceFor(s)))
 }
 
 /** Label under a calorie number, saying where it came from. */
@@ -39,7 +39,7 @@ internal suspend fun AppContainer.journalWorkout(
         rodVolumeLb = rodSets.sumOf { (it.measurement.reps ?: 0) * total(it.measurement.rods!!) },
         heaviestRodLb = heaviest?.let { total(it.measurement.rods!!) } ?: 0,
         heaviestRodExercise = heaviest?.let { byId[it.exerciseId]?.name },
-        meters = cardio.meters(s.id),
+        meters = cardio.distanceFor(s),
         outdoor = app.repulse.core.activity.OutdoorActivity.of(s),
         bowflex = s.exercises.any { byId[it.exerciseId]?.station != null },
     )

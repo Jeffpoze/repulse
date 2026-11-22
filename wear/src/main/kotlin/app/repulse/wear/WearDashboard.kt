@@ -160,6 +160,53 @@ internal fun HeartTile(s: WorkoutSession) {
     }
 }
 
+/** Route tile for outdoor workouts: the trail so far, distance, climb and calories. */
+@Composable
+internal fun RouteTile(s: WorkoutSession) {
+    val c = LocalWear.current
+    val points by remember(s.id) { c.routes.observe(s.id) }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val stats = remember(points) { app.repulse.core.activity.routeStats(points, OutdoorActivity.of(s)?.maxMetersPerSecond ?: Double.MAX_VALUE) }
+    var seconds by remember(s.id) { mutableStateOf(ActiveTime.elapsedMs(s.clock, c.clock) / 1000) }
+    LaunchedEffect(s) { while (true) { seconds = ActiveTime.elapsedMs(s.clock, c.clock) / 1000; delay(1_000) } }
+    val kcal = watchCalories(s)
+    val window = remember(s.id) { BurnRateWindow() }
+    val rate = kcal?.let { window.add(seconds, it.active) }
+    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+        WatchStatusStrip(s)
+        val all = stats.segments.flatten()
+        if (all.size >= 2) {
+            Canvas(Modifier.size(150.dp).padding(top = 6.dp)) {
+                val lat0 = Math.toRadians(all.sumOf { it.latitude } / all.size)
+                fun x(p: app.repulse.core.model.RoutePoint) = p.longitude * kotlin.math.cos(lat0)
+                fun y(p: app.repulse.core.model.RoutePoint) = -p.latitude
+                val minX = all.minOf(::x); val maxX = all.maxOf(::x); val minY = all.minOf(::y); val maxY = all.maxOf(::y)
+                val scale = minOf(size.width / (maxX - minX).coerceAtLeast(1e-9), size.height / (maxY - minY).coerceAtLeast(1e-9))
+                val offX = (size.width - (maxX - minX) * scale) / 2
+                val offY = (size.height - (maxY - minY) * scale) / 2
+                fun at(p: app.repulse.core.model.RoutePoint) = Offset(((x(p) - minX) * scale + offX).toFloat(), ((y(p) - minY) * scale + offY).toFloat())
+                for (segment in stats.segments.filter { it.size >= 2 }) {
+                    val path = Path()
+                    segment.forEachIndexed { i, p -> val o = at(p); if (i == 0) path.moveTo(o.x, o.y) else path.lineTo(o.x, o.y) }
+                    drawPath(path, WearPalette.Mint, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round))
+                }
+                drawCircle(Color.White, 3.dp.toPx(), at(all.first()))
+                drawCircle(WearPalette.Lime, 4.dp.toPx(), at(all.last()))
+            }
+        } else {
+            Text("Waiting for GPS", fontSize = 12.sp, color = WearPalette.Muted, modifier = Modifier.padding(top = 50.dp, bottom = 50.dp))
+        }
+        Text(
+            "%.2f km".format(stats.meters / 1000) + (stats.elevationGainM?.let { "  ·  ↑${it.toInt()} m" } ?: ""),
+            style = WatchNumber.copy(fontSize = 18.sp),
+        )
+        Text(
+            (if (kcal != null && !kcal.measured) "~" else "") + (kcal?.active?.toString() ?: "—") + " cal" +
+                (rate?.let { " · %.1f/min".format(it) } ?: ""),
+            fontSize = 12.sp, color = WearPalette.Lime,
+        )
+    }
+}
+
 /** Small dots at the bottom showing which of [count] pages is showing. */
 @Composable
 internal fun PageDots(count: Int, current: Int, modifier: Modifier = Modifier) {

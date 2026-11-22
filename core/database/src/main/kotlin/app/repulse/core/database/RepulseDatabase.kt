@@ -19,8 +19,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         KvEntity::class,
         JournalOutboxRow::class,
         HeartRateSampleEntity::class,
+        RoutePointEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 abstract class RepulseDatabase : RoomDatabase() {
@@ -29,6 +30,7 @@ abstract class RepulseDatabase : RoomDatabase() {
     abstract fun sessionDao(): SessionDao
     abstract fun kvDao(): KvDao
     abstract fun heartRateDao(): HeartRateDao
+    abstract fun routeDao(): RouteDao
     abstract fun syncDao(): SyncDao
     abstract fun journalOutboxDao(): JournalOutboxDao
 

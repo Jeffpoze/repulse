@@ -170,6 +170,21 @@ class SyncTest {
         assertEquals(null, old.liveCalories)
     }
 
+    @Test fun routeRoundTripsAndOlderPeersStillDecode() {
+        val msg: SyncMessage = Snapshot(emptyList(), route = listOf(RoutePointDto("w1", 1_000, 43.65, -79.38, 4.5f, 88.0), RoutePointDto("w1", 3_000, 43.651, -79.381, 6f)))
+        assertEquals(msg, SyncJson.decodeFromString(SyncMessage.serializer(), SyncJson.encodeToString(SyncMessage.serializer(), msg)))
+        val old = SyncJson.decodeFromString(SyncMessage.serializer(), """{"t":"snapshot","sessions":[]}""") as Snapshot
+        assertEquals(emptyList<RoutePointDto>(), old.route)
+    }
+
+    @Test fun implausibleRoutePointsAreRejected() {
+        assertTrue(SyncRules.validRoutePoint(RoutePointDto("s", 0, 43.65, -79.38, 5f, 90.0)))
+        assertFalse(SyncRules.validRoutePoint(RoutePointDto("s", 0, 95.0, -79.38, 5f)))
+        assertFalse(SyncRules.validRoutePoint(RoutePointDto("s", 0, 43.65, Double.NaN, 5f)))
+        assertFalse(SyncRules.validRoutePoint(RoutePointDto("s", 0, 43.65, -79.38, 500f)))
+        assertFalse(SyncRules.validRoutePoint(RoutePointDto("s", 0, 43.65, -79.38, 5f, 20_000.0)))
+    }
+
     @Test fun messagesRoundTripAsJson() {
         val msg: SyncMessage = StartRoutine("r1", "routine.pr3000.full_body")
         assertEquals(msg, SyncJson.decodeFromString(SyncMessage.serializer(), SyncJson.encodeToString(SyncMessage.serializer(), msg)))

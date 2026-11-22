@@ -53,6 +53,24 @@ class MigrationTest {
         db.close()
     }
 
+    @Test fun v4DatabaseKeepsWorkoutsAndGainsRoutes() = runTest {
+        var db = open()
+        Seeder.ensureSeeded(db)
+        val controller = WorkoutController(RoomSessionRepository(db), RoomCatalogRepository(db), AndroidWorkoutClock(context))
+        val session = controller.start("Route fixture", null, listOf(Seed.Ids.WALL_PUSH_UP))
+        db.close()
+        SQLiteDatabase.openDatabase(context.getDatabasePath(name).path, null, SQLiteDatabase.OPEN_READWRITE).use { raw ->
+            raw.execSQL("DROP TABLE route_point")
+            raw.version = 4
+        }
+        db = open()
+        assertEquals("Route fixture", RoomSessionRepository(db).session(session.id)?.title)
+        val routes = RoomRouteRepository(db)
+        routes.add(session.id, listOf(app.repulse.core.model.RoutePoint(1_000, 43.65, -79.38, 5f, 90.0), app.repulse.core.model.RoutePoint(3_000, 43.651, -79.381, 6f, null)))
+        assertEquals(2, routes.points(session.id).size)
+        db.close()
+    }
+
     @Test fun v1DatabaseKeepsDataAndGainsHeartRate() = runTest {
         context.deleteDatabase(name)
         // Build a database with real data, then turn it back into the v1 shape.

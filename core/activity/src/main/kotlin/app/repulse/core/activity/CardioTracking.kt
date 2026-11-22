@@ -88,6 +88,8 @@ class CardioTracking(
     val active: StateFlow<WorkoutSession?>,
     private val controller: WorkoutController,
     private val clock: WorkoutClock,
+    /** Stores an accepted GPS fix of the running outdoor workout's route. */
+    private val onRoutePoint: (SessionId, app.repulse.core.model.RoutePoint) -> Unit = { _, _ -> },
 ) {
     private val preferences = context.getSharedPreferences("activity_tracking", Context.MODE_PRIVATE)
     private val _reading = MutableStateFlow<CardioReading?>(null)
@@ -116,6 +118,23 @@ class CardioTracking(
         manualWeight = kg
         _weight.value = manualWeight ?: journalWeight
     }
+
+    internal fun recordRoute(id: SessionId, fix: Location) {
+        onRoutePoint(
+            id,
+            app.repulse.core.model.RoutePoint(
+                fix.time, fix.latitude, fix.longitude, fix.accuracy,
+                fix.altitude.takeIf { fix.hasAltitude() },
+            ),
+        )
+    }
+
+    /**
+     * Distance of [s]: what a finished workout saved with its set, otherwise the running total.
+     * [meters] only knows the latest outdoor workout, so older ones need the saved distance.
+     */
+    fun distanceFor(s: WorkoutSession): Double =
+        s.liveSets.mapNotNull { it.measurement.distance?.inMeters() }.sum().takeIf { it > 0 } ?: meters(s.id)
 
     fun meters(id: SessionId): Double = if (preferences.getString("workout", null) == id.value) {
         preferences.getString("meters", null)?.toDoubleOrNull() ?: 0.0
@@ -208,6 +227,7 @@ class CardioService : Service() {
         }
     }
     private var current: Pair<SessionId, OutdoorActivity>? = null
+    private var outliers = 0
 
     private val listener = LocationListener { fix ->
         val (id, type) = current ?: return@LocationListener
@@ -220,16 +240,29 @@ class CardioService : Service() {
         val meters = tracking.meters(id)
         if (old == null) {
             previous = fix
+            tracking.recordRoute(id, fix)
             tracking.publish(id, meters, true)
             return@LocationListener
         }
         val seconds = (fix.elapsedRealtimeNanos - old.elapsedRealtimeNanos) / 1e9
         if (seconds <= 0) return@LocationListener
         val distance = old.distanceTo(fix).toDouble()
-        if (seconds > 30 || distance / seconds > type.maxMetersPerSecond) {
+        if (seconds > 30) {
+            // After a gap the route starts a new segment here; the gap adds no distance.
             previous = fix
+            tracking.recordRoute(id, fix)
+        } else if (distance / seconds > type.maxMetersPerSecond) {
+            // Too fast for this activity: usually one bad fix. Ignore it and keep measuring from
+            // the last good one; only after several in a row start over from here (no distance).
+            if (++outliers >= 3) {
+                outliers = 0
+                previous = fix
+                tracking.recordRoute(id, fix)
+            }
         } else if (distance >= maxOf(4.0, minOf(old.accuracy, fix.accuracy) / 2.0)) {
+            outliers = 0
             previous = fix
+            tracking.recordRoute(id, fix)
             tracking.publish(id, (meters + distance).coerceAtMost(1_000_000.0), true)
         }
     }
@@ -273,7 +306,7 @@ class CardioService : Service() {
                     val next = session.id to type
                     if (current != next) {
                         current = next
-                        previous = null
+                        previous = null; outliers = 0
                         tracking.publish(session.id, tracking.meters(session.id), false)
                     }
                     if (session.status == SessionStatus.ACTIVE) {
@@ -309,7 +342,7 @@ class CardioService : Service() {
         stepBaseline = null
         if (observing) locations.removeUpdates(listener)
         observing = false
-        previous = null
+        previous = null; outliers = 0
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {

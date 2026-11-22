@@ -150,4 +150,15 @@ data class HeartRateSampleEntity(
     val bpm: Int,
 )
 
+/** GPS route points for an outdoor workout. Added in schema version 5. */
+@Entity(tableName = "route_point", primaryKeys = ["sessionId", "epochMs"])
+data class RoutePointEntity(
+    val sessionId: String,
+    val epochMs: Long,
+    val latitude: Double,
+    val longitude: Double,
+    val accuracyM: Float,
+    val altitudeM: Double?,
+)
+
 data class HeartRateStats(val avgBpm: Double?, val maxBpm: Int?, val minBpm: Int?, val count: Int)

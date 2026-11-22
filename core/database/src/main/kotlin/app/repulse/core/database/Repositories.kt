@@ -194,3 +194,20 @@ class RoomHeartRateRepository(db: RepulseDatabase) : app.repulse.core.workout.He
 
     override suspend fun deleteFor(sessionId: SessionId) = dao.deleteFor(sessionId.value)
 }
+
+/** GPS routes of outdoor workouts. */
+class RoomRouteRepository(db: RepulseDatabase) {
+    private val dao = db.routeDao()
+
+    fun observe(sessionId: SessionId): kotlinx.coroutines.flow.Flow<List<app.repulse.core.model.RoutePoint>> =
+        dao.observe(sessionId.value).map { rows -> rows.map { it.toModel() } }
+
+    suspend fun points(sessionId: SessionId): List<app.repulse.core.model.RoutePoint> = dao.points(sessionId.value).map { it.toModel() }
+
+    suspend fun add(sessionId: SessionId, points: List<app.repulse.core.model.RoutePoint>) {
+        val valid = points.filter { it.plausible }
+        if (valid.isNotEmpty()) dao.insert(valid.map { RoutePointEntity(sessionId.value, it.epochMs, it.latitude, it.longitude, it.accuracyM, it.altitudeM) })
+    }
+
+    private fun RoutePointEntity.toModel() = app.repulse.core.model.RoutePoint(epochMs, latitude, longitude, accuracyM, altitudeM)
+}

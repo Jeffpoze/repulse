@@ -5,6 +5,7 @@ import app.repulse.core.sync.CaloriesDto
 import app.repulse.core.sync.Crypto
 import app.repulse.core.sync.ExerciseDto
 import app.repulse.core.sync.HeartRateDto
+import app.repulse.core.sync.RoutePointDto
 import app.repulse.core.sync.PeerInfo
 import app.repulse.core.sync.PresetDto
 import app.repulse.core.sync.RodDto
@@ -83,6 +84,7 @@ class SyncStore(private val db: RepulseDatabase) {
             list,
             dao.shareableHeartRate().map { HeartRateDto(it.sessionId, it.epochMs, it.bpm) },
             calories = list.mapNotNull { s -> measured.get(s.id)?.let { CaloriesDto(s.id, it) } },
+            route = dao.shareableRoute().map { RoutePointDto(it.sessionId, it.epochMs, it.latitude, it.longitude, it.accuracyM, it.altitudeM) },
         )
     }
 
@@ -161,6 +163,8 @@ class SyncStore(private val db: RepulseDatabase) {
         }
         val hr = snapshot.heartRate.filter { SyncRules.validHeartRate(it) && it.sessionId in validIds }
         dao.insertHeartRate(hr.map { HeartRateSampleEntity(it.sessionId, it.epochMs, it.bpm) })
+        val route = snapshot.route.filter { SyncRules.validRoutePoint(it) && it.sessionId in validIds }
+        dao.insertRoute(route.map { RoutePointEntity(it.sessionId, it.epochMs, it.lat, it.lon, it.acc, it.alt) })
         for (c in snapshot.calories) {
             if (SyncRules.validCalories(c) && c.sessionId in validIds) measured.record(c.sessionId, c.totalKcal)
         }

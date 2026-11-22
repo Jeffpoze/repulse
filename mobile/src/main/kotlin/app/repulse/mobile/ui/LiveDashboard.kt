@@ -133,6 +133,7 @@ internal fun LiveDashboard(s: WorkoutSession, byId: Map<ExerciseId, Exercise>) {
                 if (row.size == 1) Spacer(Modifier.weight(1f))
             }
         }
+        if (outdoor != null) LiveTrail(s)
         LiveHeartGraph(samples)
     }
 }
