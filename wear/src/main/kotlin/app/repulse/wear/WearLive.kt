@@ -1,0 +1,317 @@
+package app.repulse.wear
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.rotary.onRotaryScrollEvent
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.wear.compose.material.Text
+import app.repulse.core.activity.OutdoorActivity
+import app.repulse.core.model.ExerciseKind
+import app.repulse.core.model.HeartRate
+import app.repulse.core.model.Measurement
+import app.repulse.core.model.RodMath
+import app.repulse.core.model.RodSelection
+import app.repulse.core.model.Seed
+import app.repulse.core.model.SessionExercise
+import app.repulse.core.model.SessionStatus
+import app.repulse.core.model.SetId
+import app.repulse.core.model.WorkoutSession
+import app.repulse.core.model.formatDuration
+import app.repulse.core.model.progress
+import app.repulse.core.model.restSecFor
+import app.repulse.core.workout.ActiveTime
+import app.repulse.core.workout.Outcome
+import app.repulse.core.workout.RestPolicy
+import app.repulse.core.workout.WorkoutCommand
+import app.repulse.core.workout.message
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.time.Instant
+
+/** Things the watch can start from its home screen. */
+internal enum class WatchStart(val route: String, val title: String, val subtitle: String, val glyph: Glyph) {
+    BOWFLEX("bowflex", "Bowflex PR3000", "Full Body · 30 s rest", Glyph.MACHINE),
+    PUSH_UP("pushup", "Push-ups", "3 × 10 · 30 s rest", Glyph.PUSH_UP),
+    WALL_PUSH_UP("wallpushup", "Wall push-ups", "3 × 12 · 30 s rest", Glyph.WALL_PUSH_UP),
+    WALK("walk", "Outdoor walk", "Distance, steps, heart rate", Glyph.WALK),
+    CUSTOM("custom", "Empty workout", "Add exercises as you go", Glyph.CUSTOM),
+    ;
+
+    companion object {
+        fun of(route: String?) = entries.firstOrNull { it.route == route }
+    }
+}
+
+/** Big start screen: glyph, title and a lime play button on a soft glow, then a countdown. */
+@Composable
+internal fun StartScreen(kind: WatchStart, onStarted: () -> Unit) {
+    val c = LocalWear.current
+    val scope = rememberCoroutineScope()
+    var counting by remember { mutableStateOf(false) }
+    if (counting) {
+        WatchCountdown(kind.title, kind.glyph) {
+            scope.launch {
+                if (c.active.value == null) when (kind) {
+                    WatchStart.BOWFLEX -> c.controller.startRoutine(Seed.Ids.PR3000_ROUTINE)
+                    WatchStart.PUSH_UP -> c.controller.startWith(kind.title, null, listOf(SessionExercise(Seed.Ids.PUSH_UP, targetSets = 3, targetReps = 10, restSec = 30)))
+                    WatchStart.WALL_PUSH_UP -> c.controller.startWith(kind.title, null, listOf(SessionExercise(Seed.Ids.WALL_PUSH_UP, targetSets = 3, targetReps = 12, restSec = 30)))
+                    WatchStart.WALK -> c.controller.start(OutdoorActivity.WALK.title, null, listOf(OutdoorActivity.WALK.exerciseId))
+                    WatchStart.CUSTOM -> c.controller.start("Workout", null, emptyList())
+                }
+                onStarted()
+            }
+        }
+        return
+    }
+    Box(Modifier.fillMaxSize().radialGlow(), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Spacer(Modifier.height(18.dp))
+            GlyphIcon(kind.glyph, WearPalette.Lime, 54.dp)
+            Text(kind.title, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
+            Text(kind.subtitle, fontSize = 12.sp, color = WearPalette.Muted, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(12.dp))
+            RoundGlyphButton(Glyph.PLAY, "Start ${kind.title}", { counting = true }, size = 64.dp, primary = true, enabled = c.active.value == null)
+        }
+    }
+}
+
+/**
+ * The live workout as two pages: controls on the left, the main view on the right (shown
+ * first). Swipe right from controls to leave.
+ */
+@Composable
+internal fun LiveWorkoutPages(
+    s: WorkoutSession,
+    rods: MutableState<List<String>>,
+    reps: MutableState<Int>,
+    onEnableHeartRate: () -> Unit,
+    onRods: () -> Unit,
+    onExercises: () -> Unit,
+    onFinish: () -> Unit,
+) {
+    val pager = rememberPagerState(initialPage = 1) { 2 }
+    HorizontalPager(pager, Modifier.fillMaxSize().background(Color.Black)) { page ->
+        if (page == 0) ControlsPage(s, onExercises, onFinish, onEnableHeartRate)
+        else MainPage(s, rods, reps, onRods, onExercises, pageVisible = pager.currentPage == 1)
+    }
+}
+
+@Composable
+private fun MainPage(
+    s: WorkoutSession,
+    rods: MutableState<List<String>>,
+    reps: MutableState<Int>,
+    onRods: () -> Unit,
+    onExercises: () -> Unit,
+    pageVisible: Boolean,
+) {
+    val c = LocalWear.current
+    val scope = rememberCoroutineScope()
+    val exercises by c.exercises.collectAsStateWithLifecycle()
+    val inventory by c.inventory.collectAsStateWithLifecycle()
+    val settings by c.userSettings.collectAsStateWithLifecycle()
+    val last by c.heartRate.last.collectAsStateWithLifecycle()
+    val focus = remember { FocusRequester() }
+    var rotary by remember { mutableFloatStateOf(0f) }
+    var now by remember { mutableStateOf(Instant.now()) }
+    var flash by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) { while (true) { delay(250); now = Instant.now() } }
+    LaunchedEffect(pageVisible) { if (pageVisible) { delay(80); runCatching { focus.requestFocus() } } }
+
+    val e = s.currentExerciseId?.let { id -> exercises.firstOrNull { it.id == id } }
+    val outdoor = OutdoorActivity.of(s)
+    val paused = s.status == SessionStatus.PAUSED
+    val bpm = HeartRate.current(last, now)
+    val elapsed = formatDuration(ActiveTime.elapsedMs(s.clock, c.clock) / 1000)
+    val rest = s.rest
+    val remaining = rest?.let { RestPolicy.remainingMs(it, c.clock) }
+    LaunchedEffect(rest, remaining == 0L) {
+        if (rest != null && RestPolicy.shouldAlert(rest, c.clock)) {
+            val o = c.controller.dispatch(s.id, WorkoutCommand.MarkRestAlerted)
+            if (o is Outcome.Ok && o.changed) c.vibrateRestDone()
+        }
+    }
+
+    Box(
+        Modifier.fillMaxSize()
+            .onRotaryScrollEvent { ev ->
+                if (e?.kind?.usesReps != true) return@onRotaryScrollEvent false
+                rotary += ev.verticalScrollPixels
+                if (kotlin.math.abs(rotary) > 40f) {
+                    reps.value = (reps.value + if (rotary > 0) 1 else -1).coerceIn(1, 999)
+                    rotary = 0f
+                }
+                true
+            }
+            .focusRequester(focus)
+            .focusable(),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (rest != null && remaining != null && remaining > 0) {
+            EdgeRing(remaining / (rest.durationSec * 1000f), WearPalette.Lime, Modifier.padding(3.dp))
+        }
+        if (outdoor != null) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 26.dp), horizontalAlignment = Alignment.Start) {
+                Text(elapsed, style = WatchNumber.copy(fontSize = 30.sp, color = if (paused) WearPalette.Muted else WearPalette.Lime))
+                WatchCardioMetrics(s)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("${bpm ?: "—"}", style = WatchNumber.copy(fontSize = 24.sp))
+                    GlyphIcon(Glyph.HEART, if (bpm != null) WearPalette.Coral else WearPalette.Muted, 16.dp, Modifier.padding(start = 3.dp))
+                }
+            }
+            return@Box
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
+            Spacer(Modifier.height(14.dp))
+            Text(
+                e?.name ?: "Choose exercise",
+                fontSize = 15.sp, fontWeight = FontWeight.Bold, color = WearPalette.Mint, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.clip(CircleShape).watchPressable(onClick = onExercises).padding(horizontal = 6.dp),
+            )
+            val p = s.progress(s.currentIndex)
+            if (p?.target != null) SetDots(p.done, p.target!!) else if (p != null) Text("${p.done} sets", fontSize = 11.sp, color = WearPalette.Muted)
+
+            val resting = remaining != null && remaining > 0
+            AnimatedContent(targetState = resting, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "big") { r ->
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (r && remaining != null) {
+                        Text(formatDuration((remaining + 999) / 1000), style = WatchNumber.copy(fontSize = 50.sp, color = WearPalette.Lime))
+                        Text("REST · tap to skip", fontSize = 10.sp, color = WearPalette.Muted,
+                            modifier = Modifier.watchPressable { scope.launch { c.controller.dispatch(s.id, WorkoutCommand.CancelRest) } })
+                    } else if (e?.kind?.usesReps == true) {
+                        Text("${reps.value}", style = WatchNumber.copy(fontSize = 58.sp), modifier = Modifier.semantics { contentDescription = "${reps.value} reps, turn the bezel to change" })
+                        Text(flash ?: "REPS", fontSize = 10.sp, color = if (flash != null) WearPalette.Lime else WearPalette.Muted)
+                    } else if (e != null) {
+                        Text("Log on phone", fontSize = 14.sp, color = WearPalette.Muted)
+                    }
+                }
+            }
+            // Experimental wrist rep counting (suggests a count; you still confirm with ✓).
+            val supportedRep = e?.id == Seed.Ids.PUSH_UP || e?.id == Seed.Ids.WALL_PUSH_UP ||
+                e?.id == Seed.Ids.CHEST_PRESS || e?.id == Seed.Ids.FLOOR_SEATED_ROW ||
+                e?.id == Seed.Ids.SEATED_ROW || e?.id == Seed.Ids.LAT_PULLDOWN
+            if (supportedRep && remaining == null) {
+                val wrist = androidx.compose.ui.platform.LocalContext.current
+                var counting by remember(s.id, e?.id) { mutableStateOf(false) }
+                var detected by remember(s.id, e?.id) { mutableStateOf(0) }
+                var unavailable by remember(s.id, e?.id) { mutableStateOf(false) }
+                androidx.compose.runtime.DisposableEffect(counting, s.status) {
+                    val counter = if (counting && s.status == SessionStatus.ACTIVE) WristRepCounter(wrist) { detected++ } else null
+                    if (counter != null && !counter.start()) unavailable = true
+                    onDispose { counter?.stop() }
+                }
+                Text(
+                    when {
+                        unavailable -> "Motion sensors unavailable"
+                        counting -> "Counting… $detected · tap to use"
+                        else -> "Count reps (beta)"
+                    },
+                    fontSize = 11.sp, color = WearPalette.Lime,
+                    modifier = Modifier.watchPressable {
+                        if (counting) { counting = false; if (detected > 0) reps.value = detected.coerceIn(1, 999) }
+                        else { detected = 0; counting = true }
+                    }.padding(2.dp),
+                )
+            }
+            if (e?.kind == ExerciseKind.ROD_MACHINE) {
+                val load = RodMath.snapshot(RodSelection(rods.value.map { app.repulse.core.model.RodId(it) }.toSet()), inventory)
+                Text(
+                    if (load.isEmpty) "Set rods ›" else load.summary(),
+                    fontSize = 11.sp, color = WearPalette.Mint, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.watchPressable(onClick = onRods).padding(2.dp),
+                )
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        GlyphIcon(Glyph.HEART, if (bpm != null) WearPalette.Coral else WearPalette.Muted, 13.dp)
+                        Text(" ${bpm ?: "—"}", style = WatchNumber.copy(fontSize = 15.sp))
+                    }
+                    Text(elapsed, style = WatchNumber.copy(fontSize = 13.sp, color = if (paused) WearPalette.Muted else WearPalette.Lime))
+                }
+                if (e?.kind?.usesReps == true) {
+                    RoundGlyphButton(Glyph.CHECK, "Log ${reps.value} reps", {
+                        val load = if (e.kind == ExerciseKind.ROD_MACHINE) RodMath.snapshot(RodSelection(rods.value.map { app.repulse.core.model.RodId(it) }.toSet()), inventory) else null
+                        scope.launch {
+                            val o = c.controller.dispatch(s.id, WorkoutCommand.AddSet(SetId(c.controller.newSetId()), e.id, Measurement(reps = reps.value, rods = load)))
+                            flash = (o as? Outcome.Rejected)?.error?.message() ?: "LOGGED"
+                            if (o is Outcome.Ok && settings.autoStartRest) c.controller.dispatch(s.id, WorkoutCommand.StartRest(s.restSecFor(e.id, settings.defaultRestSec)))
+                            delay(1_500)
+                            flash = null
+                        }
+                    }, size = 48.dp, primary = true, enabled = !paused)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ControlsPage(s: WorkoutSession, onExercises: () -> Unit, onFinish: () -> Unit, onEnableHeartRate: () -> Unit) {
+    val c = LocalWear.current
+    val scope = rememberCoroutineScope()
+    val hr by c.heartRate.status.collectAsStateWithLifecycle()
+    val paused = s.status == SessionStatus.PAUSED
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(if (paused) "Paused" else s.title, fontSize = 13.sp, color = if (paused) WearPalette.Lime else WearPalette.Muted, maxLines = 1)
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                RoundAction(Glyph.CLOSE, "End", onFinish, WearPalette.Coral, WearPalette.Coral.copy(alpha = .18f))
+                RoundAction(
+                    if (paused) Glyph.PLAY else Glyph.PAUSE, if (paused) "Resume" else "Pause",
+                    { scope.launch { c.controller.dispatch(s.id, if (paused) WorkoutCommand.Resume else WorkoutCommand.Pause) } },
+                    WearPalette.Lime, WearPalette.Lime.copy(alpha = .18f),
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                RoundAction(Glyph.NEXT, "Next", {
+                    val next = (1 until s.exercises.size).map { (s.currentIndex + it) % s.exercises.size }.firstOrNull { !s.exercises[it].skipped }
+                    if (next != null) scope.launch { c.controller.dispatch(s.id, WorkoutCommand.SelectExercise(next)) }
+                }, Color.White, WearPalette.CardHigh)
+                RoundAction(Glyph.PLUS, "Add", onExercises, Color.White, WearPalette.CardHigh)
+            }
+            if (hr == HrStatus.NeedsPermission) {
+                Text("♥ Enable heart rate", fontSize = 12.sp, color = WearPalette.Mint, modifier = Modifier.watchPressable(onClick = onEnableHeartRate).padding(4.dp))
+            }
+        }
+    }
+}

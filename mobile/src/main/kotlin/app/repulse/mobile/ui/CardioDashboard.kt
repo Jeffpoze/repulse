@@ -80,30 +80,19 @@ internal fun CardioDashboard(
     val estimate = if (type == OutdoorActivity.WALK) walkingCalories(weight, seconds, meters) else null
     val colors = MaterialTheme.colorScheme
 
-    Column(
-        Modifier.fillMaxWidth().background(
-            Brush.verticalGradient(listOf(colors.primaryContainer, colors.surfaceContainer)),
-            RoundedCornerShape(24.dp),
-        ).padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(9.dp),
-    ) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(26.dp)) {
         Eyebrow(if (paused) "Paused" else if (gps?.hasFix == true && precise) "GPS connected" else if (precise) "Acquiring GPS" else "Location off", accent = true)
-        Text(if (meters >= 1_000) "${formatNumber(meters / 1_000)} km" else if (meters > 0) "${meters.toInt()} m" else "—", style = MaterialTheme.typography.displayLarge)
-        Hint("Distance")
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatTile(formatDuration(elapsed), null, "Active time", Modifier.weight(1f))
-            StatTile(pace, "/km", "Average pace", Modifier.weight(1f))
-        }
+        if (meters >= 1_000) BigMetric(formatNumber(meters / 1_000), "km", "Distance", size = 96)
+        else BigMetric(if (meters > 0) meters.toInt().toString() else "0", "m", "Distance", size = 96)
+        BigMetric(pace, "/km", "Average pace", size = 64)
         if (type == OutdoorActivity.WALK) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatTile((gps?.steps ?: tracker.steps(session.id))?.toString() ?: "—", null, "Steps", Modifier.weight(1f))
-                if (!stepPermission) TextButton(onClick = { requestSteps.launch(Manifest.permission.ACTIVITY_RECOGNITION) }) {
-                    Text("Enable steps")
-                }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                BigMetric(estimate?.active?.toString() ?: "—", "cal", "Active calories", Modifier.weight(1f), size = 52)
+                BigMetric(estimate?.total?.toString() ?: "—", "cal", "Total calories", Modifier.weight(1f), size = 52)
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatTile(estimate?.active?.toString() ?: "—", "kcal", "Active estimate", Modifier.weight(1f))
-                StatTile(estimate?.total?.toString() ?: "—", "kcal", "Total estimate", Modifier.weight(1f))
+            BigMetric((gps?.steps ?: tracker.steps(session.id))?.toString() ?: "—", null, "Steps", size = 52)
+            if (!stepPermission) TextButton(onClick = { requestSteps.launch(Manifest.permission.ACTIVITY_RECOGNITION) }) {
+                Text("Enable steps")
             }
             TextButton(onClick = { weightDraft = weight?.let(::formatNumber).orEmpty() }) {
                 Text(if (weight == null) "Set weight for calorie estimates" else "Edit estimate weight")
@@ -128,12 +117,7 @@ internal fun CardioDashboard(
                 }
             }) { Text("Share current location") }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = onPause, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
-                Text(if (paused) "Resume" else "Pause")
-            }
-            Button(onClick = onFinish, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("Finish") }
-        }
+        // Pause and End live in the floating timer pill.
     }
 
     weightDraft?.let { draft ->

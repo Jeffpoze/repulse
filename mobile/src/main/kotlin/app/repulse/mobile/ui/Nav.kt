@@ -1,20 +1,49 @@
 package app.repulse.mobile.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.ui.Modifier
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.repulse.core.model.RoutineId
 import app.repulse.core.model.SessionId
+
+/** Space to leave at the bottom of scrolling screens so the floating tab bar never hides content. */
+val BOTTOM_BAR_SPACE = 104.dp
 
 /** Minimal back-stack navigation. Routes are strings so the stack survives process death. */
 class Navigator(private val get: () -> List<String>, private val set: (List<String>) -> Unit) {
@@ -22,6 +51,8 @@ class Navigator(private val get: () -> List<String>, private val set: (List<Stri
     fun back() = set(get().dropLast(1).ifEmpty { listOf(Routes.HOME) })
     fun replace(route: String) = set(get().dropLast(1) + route)
     fun home() = set(listOf(Routes.HOME))
+    /** Switch tabs: the tab becomes the only screen above Home. */
+    fun tab(route: String) = set(if (route == Routes.HOME) listOf(Routes.HOME) else listOf(Routes.HOME, route))
 }
 
 object Routes {
@@ -40,38 +71,104 @@ object Routes {
     const val NEW_ROUTINE = "routine/"
 }
 
+/** Screens that take over the whole display while you train. */
+private fun immersive(route: String) = route == Routes.WORKOUT
+
 @Composable
 fun RepulseNav() {
     var stack by rememberSaveable { mutableStateOfList() }
     val nav = Navigator({ stack }, { stack = it })
     BackHandler(enabled = stack.size > 1) { nav.back() }
     val route = stack.last()
-    Column(Modifier.fillMaxSize()) {
-        Box(Modifier.weight(1f)) {
-    when {
-        route == Routes.HOME -> HomeScreen(nav)
-        route == Routes.BACKUP -> BackupScreen(nav)
-        route == Routes.PROGRESS -> ProgressScreen(nav)
-        route == Routes.PR3000 -> Pr3000Screen(nav)
-        route == Routes.WORKOUT_CHOICES -> WorkoutChoices(nav)
-        route == Routes.WORKOUT -> WorkoutScreen(nav)
-        route == Routes.HISTORY -> HistoryScreen(nav)
-        route.startsWith("session/") -> SessionDetailScreen(nav, SessionId(route.removePrefix("session/")))
-        route == Routes.EQUIPMENT -> EquipmentScreen(nav)
-        route == Routes.ROUTINES -> RoutinesScreen(nav)
-        route.startsWith("routine/") -> RoutineEditScreen(nav, route.removePrefix("routine/").takeIf { it.isNotEmpty() }?.let { RoutineId(it) })
-        route == Routes.CATALOG -> CatalogScreen(nav)
-        else -> HomeScreen(nav)
-    }
+
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        AnimatedContent(
+            targetState = stack,
+            contentKey = { it.last() },
+            transitionSpec = {
+                val forward = targetState.size >= initialState.size
+                val enter = slideInHorizontally(tween(320)) { w -> if (forward) w / 5 else -w / 5 } + fadeIn(tween(320))
+                val exit = slideOutHorizontally(tween(260)) { w -> if (forward) -w / 8 else w / 8 } + fadeOut(tween(200))
+                enter togetherWith exit
+            },
+            label = "screens",
+        ) { s ->
+            val r = s.last()
+            when {
+                r == Routes.HOME -> HomeScreen(nav)
+                r == Routes.BACKUP -> BackupScreen(nav)
+                r == Routes.PROGRESS -> ProgressScreen(nav)
+                r == Routes.PR3000 -> Pr3000Screen(nav)
+                r == Routes.WORKOUT_CHOICES -> WorkoutChoices(nav)
+                r == Routes.WORKOUT -> WorkoutScreen(nav)
+                r == Routes.HISTORY -> HistoryScreen(nav)
+                r.startsWith("session/") -> SessionDetailScreen(nav, SessionId(r.removePrefix("session/")))
+                r == Routes.EQUIPMENT -> EquipmentScreen(nav)
+                r == Routes.ROUTINES -> RoutinesScreen(nav)
+                r.startsWith("routine/") -> RoutineEditScreen(nav, r.removePrefix("routine/").takeIf { it.isNotEmpty() }?.let { RoutineId(it) })
+                r == Routes.CATALOG -> CatalogScreen(nav)
+                else -> HomeScreen(nav)
+            }
         }
-        NavigationBar {
-            NavigationBarItem(selected = route == Routes.HOME, onClick = { nav.home() }, icon = { Text("⌂") }, label = { Text("Home") })
-            NavigationBarItem(selected = route == Routes.WORKOUT_CHOICES || route == Routes.WORKOUT || route == Routes.PR3000, onClick = {
-                if (route != Routes.WORKOUT_CHOICES) nav.go(Routes.WORKOUT_CHOICES)
-            }, icon = { Text("▶") }, label = { Text("Workout") })
-            NavigationBarItem(selected = route == Routes.PROGRESS, onClick = {
-                if (route != Routes.PROGRESS) nav.go(Routes.PROGRESS)
-            }, icon = { Text("▥") }, label = { Text("Progress") })
+
+        AnimatedVisibility(
+            visible = !immersive(route),
+            enter = slideInVertically { it } + fadeIn(),
+            exit = slideOutVertically { it } + fadeOut(),
+            modifier = Modifier.align(Alignment.BottomCenter),
+        ) {
+            FloatingTabBar(route, nav)
+        }
+    }
+}
+
+private enum class Tab(val route: String, val label: String, val glyph: Glyph) {
+    SUMMARY(Routes.HOME, "Summary", Glyph.SUMMARY),
+    WORKOUT(Routes.WORKOUT_CHOICES, "Workout", Glyph.WORKOUT),
+    PROGRESS(Routes.PROGRESS, "Progress", Glyph.PROGRESS),
+}
+
+private fun tabFor(route: String): Tab? = when {
+    route == Routes.HOME -> Tab.SUMMARY
+    route == Routes.WORKOUT_CHOICES || route == Routes.PR3000 || route == Routes.WORKOUT -> Tab.WORKOUT
+    route == Routes.PROGRESS || route == Routes.HISTORY || route.startsWith("session/") -> Tab.PROGRESS
+    else -> null
+}
+
+@Composable
+private fun FloatingTabBar(route: String, nav: Navigator) {
+    val scheme = MaterialTheme.colorScheme
+    val current = tabFor(route)
+    Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
+        Row(
+            Modifier
+                .widthIn(max = 520.dp)
+                .fillMaxWidth()
+                .shadow(20.dp, RoundedCornerShape(36.dp))
+                .clip(RoundedCornerShape(36.dp))
+                .background(scheme.surfaceContainerHigh.copy(alpha = .96f))
+                .padding(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            for (tab in Tab.entries) {
+                val selected = tab == current
+                val bg by animateColorAsState(if (selected) scheme.primaryContainer else scheme.surfaceContainerHigh.copy(alpha = 0f), tween(240), label = "tabBg")
+                val fg by animateColorAsState(if (selected) scheme.primary else scheme.onSurface, tween(240), label = "tabFg")
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .heightIn(min = 60.dp)
+                        .clip(RoundedCornerShape(30.dp))
+                        .background(bg)
+                        .pressable(role = Role.Tab) { if (!selected || route != tab.route) nav.tab(tab.route) }
+                        .semantics(mergeDescendants = true) { this.selected = selected },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    GlyphIcon(tab.glyph, fg, 24.dp)
+                    Text(tab.label, style = MaterialTheme.typography.labelMedium, color = fg)
+                }
+            }
         }
     }
 }
@@ -81,8 +178,9 @@ private fun ProgressScreen(nav: Navigator) {
     val c = LocalContainer.current
     val insights by c.insights.collectAsStateWithLifecycle()
     val exercises by c.exercises.collectAsStateWithLifecycle()
-    RepulseScaffold(title = "Progress", onBack = { nav.back() }) {
+    RepulseScaffold(title = "Progress", onBack = null) {
         ProgressPanel(insights, exercises)
+        androidx.compose.material3.OutlinedButton(onClick = { nav.go(Routes.HISTORY) }, modifier = Modifier.fillMaxWidth()) { Text("All workouts") }
     }
 }
 

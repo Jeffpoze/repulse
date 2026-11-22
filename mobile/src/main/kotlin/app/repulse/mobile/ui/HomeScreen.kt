@@ -1,5 +1,8 @@
 package app.repulse.mobile.ui
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.ui.res.painterResource
@@ -71,7 +74,7 @@ fun HomeScreen(nav: Navigator) {
                         Image(
                             painter = painterResource(R.drawable.repulse_wordmark),
                             contentDescription = "REPULSE",
-                            modifier = Modifier.fillMaxWidth().widthIn(max = 360.dp).aspectRatio(3f),
+                            modifier = Modifier.widthIn(max = 220.dp).fillMaxWidth().aspectRatio(3f),
                         )
                     }
                     insights?.let { i ->
@@ -79,101 +82,72 @@ fun HomeScreen(nav: Navigator) {
                     }
                 }
 
-                Button(onClick = { nav.go(Routes.WORKOUT_CHOICES) }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
-                    Text("Choose a workout")
-                }
+                Text("Summary", style = MaterialTheme.typography.displaySmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Black))
 
-                // Live workout.
+                // Live workout: compact, tap to return.
                 active?.let { s ->
-                    Panel(highlight = true, onClick = { nav.go(Routes.WORKOUT) }) {
-                        rememberTicker(1000)
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (s.status == SessionStatus.ACTIVE) LiveDot()
-                            Eyebrow(if (s.status == SessionStatus.PAUSED) "Paused" else "Live workout", accent = true)
+                    rememberTicker(1000)
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.primaryContainer)
+                            .pressable { nav.go(if (s.routineId != null) Routes.PR3000 else Routes.WORKOUT) }
+                            .padding(18.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        if (s.status == SessionStatus.ACTIVE) LiveDot()
+                        Column(Modifier.weight(1f)) {
+                            Text(s.title, style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                (if (s.status == SessionStatus.PAUSED) "Paused · " else "") + formatDuration(ActiveTime.elapsedMs(s.clock, c.clock) / 1000),
+                                style = NumberStyle.copy(fontSize = 22.sp), color = MaterialTheme.colorScheme.primary,
+                            )
                         }
-                        Text(s.title, style = MaterialTheme.typography.titleLarge)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            StatTile(formatDuration(ActiveTime.elapsedMs(s.clock, c.clock) / 1000), null, "Active time", Modifier.weight(1f))
-                            StatTile("${s.liveSets.size}", "sets", "Logged", Modifier.weight(1f))
-                        }
-                        Button(onClick = { nav.go(Routes.WORKOUT) }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("Resume workout") }
+                        Text("Resume", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                     }
                 }
 
-                // Program card (the saved PR3000 routine).
-                val routine = routines.firstOrNull { it.id == Seed.Ids.PR3000_ROUTINE }
-                Panel(highlight = active == null) {
-                    Eyebrow("Your program", accent = true)
-                    Text("Bowflex PR3000", style = MaterialTheme.typography.headlineMedium)
-                    Text(
-                        routine?.name ?: Seed.PR3000_ROUTINE_NAME,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Button(
-                        onClick = { scope.launch { c.controller.startRoutine(Seed.Ids.PR3000_ROUTINE); nav.go(Routes.PR3000) } },
-                        enabled = active == null,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                    ) { Text("Start Bowflex workout") }
-                    OutlinedButton(onClick = { nav.go(Routes.PR3000) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                        Text(if (active == null) "Choose an exercise on the machine" else "Open PR3000 controls")
-                    }
-                    routine?.let { r ->
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            r.entries.forEachIndexed { idx, entry ->
-                                val e = byId[entry.exerciseId]
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Text("%02d".format(idx + 1), style = NumberStyle.copy(fontSize = 14.sp), color = MaterialTheme.colorScheme.primary)
-                                    Text(e?.name ?: entry.exerciseId.value, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                                    Muscles.of(entry.exerciseId).firstOrNull()?.let { Tag(it.title) }
-                                }
-                            }
+                // Activity: our two rings for the week.
+                val i = insights
+                val workouts = i?.weekWorkouts ?: 0
+                val minutes = (i?.weekActiveMinutes ?: 0L).toInt()
+                Eyebrow("Activity this week")
+                Panel(onClick = { nav.tab(Routes.PROGRESS) }) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            RingStat("Workouts", "$workouts/$WEEKLY_WORKOUT_GOAL", null, MaterialTheme.colorScheme.primary)
+                            RingStat("Active", "$minutes/$WEEKLY_MINUTE_GOAL", "min", Palette.Lime)
+                            RingStat("Sets", "${i?.weekSets ?: 0}", null, MaterialTheme.colorScheme.onSurface)
                         }
+                        ActivityRings(
+                            listOf(workouts / WEEKLY_WORKOUT_GOAL.toFloat(), minutes / WEEKLY_MINUTE_GOAL.toFloat()),
+                            listOf(MaterialTheme.colorScheme.primary, Palette.Lime),
+                            size = 132.dp,
+                        )
                     }
-                    if (active == null && routines.any { it.id == Seed.Ids.PR3000_80_ROUTINE }) {
-                        OutlinedButton(
-                            onClick = {
-                                scope.launch {
-                                    c.controller.startRoutine(Seed.Ids.PR3000_80_ROUTINE)
-                                    nav.go(Routes.PR3000)
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                        ) { Text("Start 80 lb-per-side routine") }
+                    WeekStrip(i?.daysTrained.orEmpty(), today.dayOfWeek)
+                }
+
+                // Recent workouts.
+                val history by c.history.collectAsStateWithLifecycle()
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Eyebrow("Workouts", Modifier.weight(1f))
+                    if (history.isNotEmpty()) Text(
+                        "Show more", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.pressable { nav.go(Routes.HISTORY) }.padding(8.dp),
+                    )
+                }
+                if (history.isEmpty()) {
+                    Panel {
+                        Text("No workouts yet", style = MaterialTheme.typography.titleMedium)
+                        Hint("Start one from the Workout tab. Your finished workouts show up here.")
+                        Button(onClick = { nav.tab(Routes.WORKOUT_CHOICES) }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("Choose a workout") }
                     }
-                    val sync by c.sync.status.collectAsStateWithLifecycle()
-                    val watch = sync as? app.repulse.core.lansync.SyncStatus.Paired
-                    if (watch?.connected == true) {
-                        var starting by remember { mutableStateOf(false) }
-                        var startMessage by remember { mutableStateOf<String?>(null) }
-                        OutlinedButton(
-                            enabled = !starting,
-                            onClick = {
-                                starting = true
-                                scope.launch {
-                                    startMessage = c.sync.startOnWatch(Seed.Ids.PR3000_ROUTINE.value) ?: "Started on ${watch.peerName}"
-                                    starting = false
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                        ) { Text(if (starting) "Starting on watch…" else "Start on watch") }
-                        startMessage?.let { Hint(it) }
-                    }
+                }
+                for (row in history.take(3)) {
+                    RecentWorkoutRow(row) { nav.go(Routes.session(row.id)) }
                 }
 
                 WatchSyncPanel()
-
-                // This week.
-                val i = insights
-                Panel {
-                    Eyebrow("This week")
-                    WeekStrip(i?.daysTrained.orEmpty(), today.dayOfWeek)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        StatTile("${i?.weekWorkouts ?: 0}", null, "Workouts", Modifier.weight(1f))
-                        StatTile("${i?.weekSets ?: 0}", null, "Sets", Modifier.weight(1f))
-                        StatTile("${i?.weekActiveMinutes ?: 0}", "min", "Active", Modifier.weight(1f))
-                    }
-                }
 
                 // Muscle coverage.
                 Panel {

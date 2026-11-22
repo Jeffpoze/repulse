@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -35,6 +36,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
@@ -244,4 +246,82 @@ fun ActionTile(title: String, subtitle: String, onClick: () -> Unit, modifier: M
         Text(title, style = MaterialTheme.typography.titleSmall)
         Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
     }
+}
+
+/** Weekly goals behind the Summary rings: a sensible default, not medical advice. */
+const val WEEKLY_WORKOUT_GOAL = 4
+/** 150 active minutes a week is the common general-fitness guideline. */
+const val WEEKLY_MINUTE_GOAL = 150
+
+/** Concentric progress rings, outermost first. Values past 1 keep going round with a darker overlap. */
+@Composable
+fun ActivityRings(fractions: List<Float>, colors: List<Color>, size: Dp = 132.dp, stroke: Dp = 16.dp) {
+    val animated = fractions.map { f ->
+        androidx.compose.animation.core.animateFloatAsState(f.coerceAtLeast(0f), androidx.compose.animation.core.tween(900), label = "ring").value
+    }
+    Canvas(Modifier.size(size).clearAndSetSemantics {
+        contentDescription = fractions.joinToString { "${(it * 100).toInt()} percent" }
+    }) {
+        val w = stroke.toPx()
+        animated.forEachIndexed { i, f ->
+            val inset = w / 2 + i * (w + 4.dp.toPx())
+            val arcSize = Size(this.size.width - inset * 2, this.size.height - inset * 2)
+            val tl = Offset(inset, inset)
+            val c = colors[i % colors.size]
+            drawArc(c.copy(alpha = .18f), 0f, 360f, false, tl, arcSize, style = Stroke(w))
+            drawArc(c, -90f, 360f * f.coerceAtMost(1f), false, tl, arcSize, style = Stroke(w, cap = StrokeCap.Round))
+            if (f > 1f) drawArc(c.copy(alpha = .75f), -90f, 360f * (f - 1f).coerceAtMost(1f), false, tl, arcSize, style = Stroke(w, cap = StrokeCap.Round))
+        }
+    }
+}
+
+/** Label over a big coloured value, as in the Summary activity card. */
+@Composable
+fun RingStat(label: String, value: String, unit: String?, color: Color) {
+    Column {
+        Text(label, style = MaterialTheme.typography.titleSmall)
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(value, style = NumberStyle.copy(fontSize = 26.sp), color = color)
+            unit?.let { Text(" ${it.uppercase()}", style = NumberStyle.copy(fontSize = 14.sp), color = color, modifier = Modifier.padding(bottom = 3.dp)) }
+        }
+    }
+}
+
+/** History row: activity glyph in a tinted circle, title, sets in big mint, date. */
+@Composable
+fun RecentWorkoutRow(row: app.repulse.core.workout.HistoryRow, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val glyph = glyphForTitle(row.title)
+    Row(
+        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(scheme.surfaceContainer)
+            .pressable(onClick = onClick).padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Box(Modifier.size(52.dp).clip(CircleShape).background(scheme.primaryContainer), contentAlignment = Alignment.Center) {
+            GlyphIcon(glyph, scheme.primary, 28.dp)
+        }
+        Column(Modifier.weight(1f)) {
+            Text(row.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text("${row.setCount}", style = NumberStyle.copy(fontSize = 28.sp), color = scheme.primary)
+                Text(" SETS", style = NumberStyle.copy(fontSize = 14.sp), color = scheme.primary, modifier = Modifier.padding(bottom = 4.dp))
+                Spacer(Modifier.weight(1f))
+                Text(
+                    row.startedAt.atZone(java.time.ZoneId.systemDefault()).toLocalDate().format(java.time.format.DateTimeFormatter.ofPattern("EEE d MMM")),
+                    style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp),
+                )
+            }
+        }
+    }
+}
+
+fun glyphForTitle(title: String): Glyph = when {
+    title.contains("walk", true) -> Glyph.WALK
+    title.contains("run", true) -> Glyph.RUN
+    title.contains("cycl", true) -> Glyph.CYCLE
+    title.contains("wall", true) -> Glyph.WALL_PUSH_UP
+    title.contains("push", true) -> Glyph.PUSH_UP
+    title.contains("bowflex", true) || title.contains("pr3000", true) -> Glyph.MACHINE
+    else -> Glyph.CUSTOM
 }

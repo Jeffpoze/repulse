@@ -1,37 +1,56 @@
 package app.repulse.mobile.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material3.Button
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.repulse.core.model.ExerciseId
 import app.repulse.core.activity.REMOTE_OUTDOOR_WALK
 import app.repulse.core.lansync.SyncStatus
+import app.repulse.core.model.ExerciseId
+import app.repulse.core.model.SessionExercise
+import app.repulse.core.model.SessionStatus
 import app.repulse.core.model.Seed
+import app.repulse.core.model.formatDuration
+import app.repulse.core.workout.ActiveTime
 import kotlinx.coroutines.launch
+
+/** What the countdown will start once it finishes. */
+private data class PendingStart(val title: String, val glyph: Glyph, val run: suspend () -> Unit)
+
+private val SET_CHOICES = listOf(1, 2, 3, 4, 5, 6)
+private val REP_CHOICES = listOf(5, 8, 10, 12, 15, 20, 25, 30)
+private val REST_CHOICES = listOf(15, 30, 45, 60, 90)
+private fun <T> List<T>.after(v: T) = this[(indexOf(v) + 1) % size]
 
 @Composable
 internal fun WorkoutChoices(nav: Navigator) {
@@ -39,110 +58,164 @@ internal fun WorkoutChoices(nav: Navigator) {
     val scope = rememberCoroutineScope()
     val active by c.active.collectAsStateWithLifecycle()
     val sync by c.sync.status.collectAsStateWithLifecycle()
-    var watchStarting by remember { mutableStateOf(false) }
-    var watchMessage by remember { mutableStateOf<String?>(null) }
+    val watch = (sync as? SyncStatus.Paired)?.takeIf { it.connected }
+    var pending by remember { mutableStateOf<PendingStart?>(null) }
+    var message by remember { mutableStateOf<String?>(null) }
+    val idle = active == null
+    val scheme = MaterialTheme.colorScheme
 
-    var pending by remember { mutableStateOf<Pair<String, ExerciseId>?>(null) }
-    var seconds by remember { mutableStateOf(3) }
-    LaunchedEffect(pending) {
-        val (title, id) = pending ?: return@LaunchedEffect
-        for (remaining in 3 downTo 1) {
-            seconds = remaining
-            delay(1_000)
-        }
-        if (c.active.value == null) c.controller.start(title, null, listOf(id))
-        pending = null
-        nav.replace(Routes.WORKOUT)
+    fun startAfterCountdown(title: String, glyph: Glyph, run: suspend () -> Unit) {
+        message = null
+        pending = PendingStart(title, glyph, run)
     }
 
-    RepulseScaffold(title = "Choose a workout", onBack = { nav.back() }) {
-        WalkDetectionSettings()
-        active?.let { workout ->
-            Panel(highlight = true) {
-                Text(workout.title, style = MaterialTheme.typography.titleLarge)
-                Button(onClick = { nav.go(Routes.WORKOUT) }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Open active workout")
+    Column(
+        Modifier.fillMaxSize().background(scheme.background).verticalScroll(rememberScrollState()).statusBarsPadding(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Column(
+            Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Text("Workout", style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Black), modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
+
+            active?.let { s ->
+                rememberTicker(1000)
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(scheme.primaryContainer)
+                        .pressable { nav.go(if (s.routineId == Seed.Ids.PR3000_ROUTINE) Routes.PR3000 else Routes.WORKOUT) }
+                        .padding(18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    if (s.status == SessionStatus.ACTIVE) LiveDot()
+                    Column(Modifier.weight(1f)) {
+                        Text(s.title, style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            (if (s.status == SessionStatus.PAUSED) "Paused · " else "") + formatDuration(ActiveTime.elapsedMs(s.clock, c.clock) / 1000),
+                            style = NumberStyle.copy(fontSize = MaterialTheme.typography.titleLarge.fontSize),
+                            color = scheme.primary,
+                        )
+                    }
+                    Text("Resume", style = MaterialTheme.typography.titleSmall, color = scheme.primary)
                 }
             }
-        }
-        WorkoutChoice("Outdoor walk", "GPS distance and pace", active == null) {
-            pending = "Outdoor walk" to ExerciseId("ex.cardio.walk")
-        }
-        if (active == null && (sync as? SyncStatus.Paired)?.connected == true) {
-            OutlinedButton(
-                enabled = !watchStarting,
-                onClick = {
-                    watchStarting = true
-                    scope.launch {
-                        watchMessage = c.sync.startOnWatch(REMOTE_OUTDOOR_WALK) ?: "Outdoor walk started on your watch."
-                        watchStarting = false
+
+            // Bowflex: a saved routine, pick on the machine, or start the routine on the watch.
+            val routines by c.routines.collectAsStateWithLifecycle()
+            val has80 = routines.any { it.id == Seed.Ids.PR3000_80_ROUTINE }
+            var bowflexMode by rememberSaveable { mutableStateOf(0) } // 0 Full Body, 1 Machine, 2 80 lb, 3 watch
+            ActivityCard(
+                Glyph.MACHINE, "Bowflex PR3000",
+                when (bowflexMode) {
+                    1 -> "Choose a station and exercise"
+                    2 -> "80 lb nominal per side routine"
+                    3 -> "Full Body on ${watch?.peerName ?: "your watch"}"
+                    else -> "Full Body · 5 exercises · 30 s rest"
+                },
+                onPlay = {
+                    when (bowflexMode) {
+                        1 -> nav.go(Routes.PR3000)
+                        2 -> startAfterCountdown("Bowflex 80 lb", Glyph.MACHINE) { c.controller.startRoutine(Seed.Ids.PR3000_80_ROUTINE); nav.replace(Routes.PR3000) }
+                        3 -> scope.launch { message = c.sync.startOnWatch(Seed.Ids.PR3000_ROUTINE.value) ?: "Started on ${watch?.peerName ?: "your watch"}." }
+                        else -> startAfterCountdown("Bowflex PR3000", Glyph.MACHINE) { c.controller.startRoutine(Seed.Ids.PR3000_ROUTINE); nav.replace(Routes.PR3000) }
                     }
                 },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-            ) { Text(if (watchStarting) "Starting on watch…" else "Start walk on watch") }
-        }
-        watchMessage?.let { Hint(it) }
-        WorkoutChoice("Outdoor run", "GPS distance and pace", active == null) {
-            pending = "Outdoor run" to ExerciseId("ex.cardio.run")
-        }
-        WorkoutChoice("Outdoor cycle", "GPS distance and pace", active == null) {
-            pending = "Outdoor cycle" to ExerciseId("ex.cardio.cycle")
-        }
-        WorkoutChoice("Push-ups", "Log regular floor push-up sets", active == null) {
-            pending = "Push-ups" to Seed.Ids.PUSH_UP
-        }
-        WorkoutChoice("Wall push-ups", "Log wall push-up sets", active == null) {
-            pending = "Wall push-ups" to Seed.Ids.WALL_PUSH_UP
-        }
-        WorkoutChoice("Bowflex PR3000", "Choose an exercise on the interactive machine", true) {
-            nav.go(Routes.PR3000)
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { nav.go(Routes.ROUTINES) }, modifier = Modifier.weight(1f)) { Text("Routines") }
-            OutlinedButton(
-                enabled = active == null,
-                onClick = {
-                    scope.launch {
-                        c.controller.start("Workout", null, emptyList())
-                        nav.go(Routes.WORKOUT)
+                playEnabled = bowflexMode == 1 || (idle && (bowflexMode != 3 || watch != null)),
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OptionTile("Full Body", bowflexMode == 0, { bowflexMode = 0 }, Modifier.weight(1f), "routine")
+                    OptionTile("Machine", bowflexMode == 1, { bowflexMode = 1 }, Modifier.weight(1f), "pick exercise")
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (has80) OptionTile("80 lb", bowflexMode == 2, { bowflexMode = 2 }, Modifier.weight(1f), "per side")
+                    OptionTile("On watch", bowflexMode == 3, { bowflexMode = 3 }, Modifier.weight(1f), watch?.peerName ?: "not connected")
+                }
+            }
+
+            StrengthCard(Glyph.PUSH_UP, "Push-ups", Seed.Ids.PUSH_UP, idle, ::startAfterCountdown, nav)
+            StrengthCard(Glyph.WALL_PUSH_UP, "Wall push-ups", Seed.Ids.WALL_PUSH_UP, idle, ::startAfterCountdown, nav)
+
+            // Outdoor walk on this phone or on the watch.
+            var walkOnWatch by rememberSaveable { mutableStateOf(false) }
+            ActivityCard(
+                Glyph.WALK, "Outdoor walk", "Distance, pace, steps and calories",
+                onPlay = {
+                    if (walkOnWatch) {
+                        scope.launch { message = c.sync.startOnWatch(REMOTE_OUTDOOR_WALK) ?: "Outdoor walk started on ${watch?.peerName ?: "your watch"}." }
+                    } else {
+                        startAfterCountdown("Outdoor walk", Glyph.WALK) { c.controller.start("Outdoor walk", null, listOf(ExerciseId("ex.cardio.walk"))); nav.replace(Routes.WORKOUT) }
                     }
                 },
-                modifier = Modifier.weight(1f),
-            ) { Text("Custom workout") }
+                playEnabled = idle && (!walkOnWatch || watch != null),
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OptionTile("This phone", !walkOnWatch, { walkOnWatch = false }, Modifier.weight(1f), "GPS")
+                    OptionTile("On watch", walkOnWatch, { walkOnWatch = true }, Modifier.weight(1f), if (watch != null) watch.peerName else "not connected")
+                }
+                AnimatedVisibility(message != null, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                    Text(message.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = scheme.primary)
+                }
+            }
+
+            ActivityCard(Glyph.RUN, "Outdoor run", "GPS distance and pace", onPlay = {
+                startAfterCountdown("Outdoor run", Glyph.RUN) { c.controller.start("Outdoor run", null, listOf(ExerciseId("ex.cardio.run"))); nav.replace(Routes.WORKOUT) }
+            }, playEnabled = idle)
+
+            ActivityCard(Glyph.CYCLE, "Outdoor cycle", "GPS distance and speed", onPlay = {
+                startAfterCountdown("Outdoor cycle", Glyph.CYCLE) { c.controller.start("Outdoor cycle", null, listOf(ExerciseId("ex.cardio.cycle"))); nav.replace(Routes.WORKOUT) }
+            }, playEnabled = idle)
+
+            ActivityCard(Glyph.CUSTOM, "Custom workout", "Any exercises, your routines", onPlay = {
+                scope.launch { c.controller.start("Workout", null, emptyList()); nav.go(Routes.WORKOUT) }
+            }, playEnabled = idle) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OptionTile("Routines", false, { nav.go(Routes.ROUTINES) }, Modifier.weight(1f), "start or edit")
+                    OptionTile("Exercises", false, { nav.go(Routes.CATALOG) }, Modifier.weight(1f), "catalog")
+                }
+            }
+
+            WalkDetectionSettings()
+            Spacer(Modifier.height(BOTTOM_BAR_SPACE))
         }
     }
-    pending?.let { (title, _) ->
-        AlertDialog(
-            onDismissRequest = { pending = null },
-            title = { Text(title) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(progress = { seconds / 3f }, modifier = Modifier.size(104.dp), strokeWidth = 6.dp)
-                        Text(seconds.toString(), style = MaterialTheme.typography.displayMedium)
-                    }
-                }
+
+    pending?.let { p ->
+        ReadyCountdown(
+            p.title, p.glyph,
+            onDone = {
+                pending = null
+                scope.launch { if (c.active.value == null) p.run() }
             },
-            confirmButton = { TextButton(onClick = { pending = null }) { Text("Cancel") } },
+            onCancel = { pending = null },
         )
     }
 }
 
+/** Push-up style card: tap tiles to cycle sets, reps and rest, then play. */
 @Composable
-private fun WorkoutChoice(title: String, description: String, enabled: Boolean, onClick: () -> Unit) {
-    Panel {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(title, style = MaterialTheme.typography.titleLarge)
-                Hint(description)
-            }
-            Button(enabled = enabled, onClick = onClick, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text(if (title == "Bowflex PR3000") "Open" else "Start")
-            }
+private fun StrengthCard(
+    glyph: Glyph,
+    title: String,
+    exercise: ExerciseId,
+    idle: Boolean,
+    start: (String, Glyph, suspend () -> Unit) -> Unit,
+    nav: Navigator,
+) {
+    val c = LocalContainer.current
+    var sets by rememberSaveable(title) { mutableStateOf(3) }
+    var reps by rememberSaveable(title) { mutableStateOf(10) }
+    var rest by rememberSaveable(title) { mutableStateOf(30) }
+    ActivityCard(glyph, title, "$sets × $reps reps · ${rest}s rest", onPlay = {
+        start(title, glyph) {
+            c.controller.startWith(title, null, listOf(SessionExercise(exercise, targetSets = sets, targetReps = reps, restSec = rest)))
+            nav.replace(Routes.WORKOUT)
+        }
+    }, playEnabled = idle) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OptionTile("$sets", true, { sets = SET_CHOICES.after(sets) }, Modifier.weight(1f), "sets")
+            OptionTile("$reps", true, { reps = REP_CHOICES.after(reps) }, Modifier.weight(1f), "reps")
+            OptionTile("${rest}s", true, { rest = REST_CHOICES.after(rest) }, Modifier.weight(1f), "rest")
         }
     }
 }

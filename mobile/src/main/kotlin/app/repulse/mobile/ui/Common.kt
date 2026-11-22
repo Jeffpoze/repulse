@@ -8,6 +8,7 @@ import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -95,7 +96,11 @@ fun RepulseScaffold(
                     .fillMaxWidth()
                     .padding(PaddingValues(horizontal = 16.dp, vertical = 12.dp)),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) { content() }
+            ) {
+                content()
+                // Room for the floating tab bar.
+                androidx.compose.foundation.layout.Spacer(Modifier.height(BOTTOM_BAR_SPACE))
+            }
         }
     }
 }

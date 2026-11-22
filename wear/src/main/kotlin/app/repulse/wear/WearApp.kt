@@ -5,6 +5,8 @@ import app.repulse.core.activity.CardioTracking
 import app.repulse.core.activity.OutdoorActivity
 import app.repulse.core.activity.WalkPrompts
 import app.repulse.core.activity.walkingCalories
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.produceState
@@ -95,6 +97,8 @@ private object Dest {
     const val FINISH = "finish"
     const val HISTORY = "history"
     const val SYNC = "sync"
+    const val START = "start/{kind}"
+    fun start(kind: WatchStart) = "start/${kind.route}"
 }
 
 @Composable
@@ -151,7 +155,15 @@ fun WearApp() {
                 onHistory = { nav.navigate(Dest.HISTORY) },
                 onEnablePhoneHeartRate = askForHeartRate,
                 onSync = { nav.navigate(Dest.SYNC) },
+                onStart = { kind -> nav.navigate(Dest.start(kind)) },
             )
+        }
+        composable(Dest.START) { entry ->
+            val kind = WatchStart.of(entry.arguments?.getString("kind")) ?: WatchStart.CUSTOM
+            StartScreen(kind) {
+                if (!hasHeartRatePermission(context)) askForHeartRate()
+                nav.navigate(Dest.WORKOUT) { popUpTo(Dest.HOME) }
+            }
         }
         composable(Dest.WORKOUT) {
             WorkoutScreen(
@@ -188,7 +200,7 @@ private fun ticker(periodMs: Long): Long {
 }
 
 @Composable
-private fun HomeScreen(onWorkout: () -> Unit, onHistory: () -> Unit, onSync: () -> Unit, onEnablePhoneHeartRate: () -> Unit) {
+private fun HomeScreen(onWorkout: () -> Unit, onHistory: () -> Unit, onSync: () -> Unit, onEnablePhoneHeartRate: () -> Unit, onStart: (WatchStart) -> Unit) {
     val syncStatus by LocalWear.current.sync.status.collectAsStateWithLifecycle()
     val c = LocalWear.current
     val scope = rememberCoroutineScope()
@@ -200,45 +212,16 @@ private fun HomeScreen(onWorkout: () -> Unit, onHistory: () -> Unit, onSync: () 
     val promptStatus by prompts.status.collectAsStateWithLifecycle()
     val detectPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { prompts.enable() }
     Screen {
-        item { ListHeader { Text("REPULSE") } }
+        item { Text("Workout", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = WearPalette.Mint) }
         val s = active
         if (s == null && phoneSession != null && !hasHeartRatePermission(watchContext)) {
             item { Chip(onClick = onEnablePhoneHeartRate, modifier = Modifier.fillMaxWidth(), label = { Text("Enable phone heart rate") }) }
         }
         if (s != null) {
-            item {
-                Chip(
-                    onClick = onWorkout, modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Resume") }, secondaryLabel = { Text(s.title, maxLines = 1) },
-                )
-            }
+            item { WatchActivityCard(Glyph.WORKOUT, s.title, "Resume workout", onWorkout, highlight = true) }
         } else {
-            item {
-                Chip(
-                    onClick = {
-                        scope.launch {
-                            val walk = OutdoorActivity.WALK
-                            c.controller.start(walk.title, null, listOf(walk.exerciseId))
-                            onWorkout()
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Outdoor walk") },
-                )
-            }
-            item {
-                Chip(
-                    onClick = { scope.launch { c.controller.startRoutine(Seed.Ids.PR3000_ROUTINE); onWorkout() } },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Bowflex PR3000") }, secondaryLabel = { Text("Start Full Body") },
-                )
-            }
-            item {
-                Chip(
-                    onClick = { scope.launch { c.controller.start("Workout", null, emptyList()); onWorkout() } },
-                    modifier = Modifier.fillMaxWidth(), colors = ChipDefaults.secondaryChipColors(),
-                    label = { Text("Empty workout") },
-                )
+            for (kind in WatchStart.entries) {
+                item { WatchActivityCard(kind.glyph, kind.title, kind.subtitle, { onStart(kind) }) }
             }
         }
         item { Chip(onClick = onHistory, modifier = Modifier.fillMaxWidth(), colors = ChipDefaults.secondaryChipColors(), label = { Text("History") }) }
@@ -292,147 +275,7 @@ private fun WorkoutScreen(
         }
         return
     }
-    val byId = exercises.associateBy { it.id }
-    val e = s.currentExerciseId?.let { byId[it] }
-    val wristContext = LocalContext.current
-    val supportedRep = e?.id == Seed.Ids.PUSH_UP || e?.id == Seed.Ids.WALL_PUSH_UP ||
-        e?.id == Seed.Ids.CHEST_PRESS || e?.id == Seed.Ids.FLOOR_SEATED_ROW ||
-        e?.id == Seed.Ids.SEATED_ROW || e?.id == Seed.Ids.LAT_PULLDOWN
-    var counting by remember(s.id, e?.id) { mutableStateOf(false) }
-    var detected by remember(s.id, e?.id) { mutableStateOf(0) }
-    var countMessage by remember(s.id, e?.id) { mutableStateOf<String?>(null) }
-    DisposableEffect(counting, s.status, e?.id) {
-        val counter = if (counting && s.status == SessionStatus.ACTIVE) WristRepCounter(wristContext) { detected++ } else null
-        if (counter != null && !counter.start()) countMessage = "Motion sensors unavailable"
-        onDispose { counter?.stop() }
-    }
-    val selection = RodSelection(rods.value.map { RodId(it) }.toSet())
-    val tick = ticker(500)
-
-    val state = rememberScalingLazyListState()
-    Scaffold(timeText = { TimeText() }, positionIndicator = { PositionIndicator(scalingLazyListState = state) }) {
-        ScalingLazyColumn(
-            state = state,
-            // The crown/bezel adjusts reps here instead of scrolling; touch still scrolls.
-            rotaryScrollableBehavior = null,
-            modifier = Modifier
-                .fillMaxWidth()
-                .onRotaryScrollEvent { ev ->
-                    // Crown or bezel adjusts reps when an exercise uses reps.
-                    if (e?.kind?.usesReps != true) return@onRotaryScrollEvent false
-                    rotary += ev.verticalScrollPixels
-                    if (kotlin.math.abs(rotary) > 48f) {
-                        reps.value = (reps.value + if (rotary > 0) 1 else -1).coerceIn(1, 999)
-                        rotary = 0f
-                    }
-                    true
-                }
-                .focusRequester(focus)
-                .focusable(),
-        ) {
-            if (OutdoorActivity.of(s) != null) item { WatchCardioMetrics(s) }
-            item { HeartRateItem(onEnableHeartRate) }
-            item {
-                Text(
-                    "${s.liveSets.size} sets · ${formatDuration(ActiveTime.elapsedMs(s.clock, c.clock) / 1000)}" + if (s.status == SessionStatus.PAUSED) " · paused" else "",
-                    style = MaterialTheme.typography.caption2,
-                )
-            }
-            item {
-                Chip(
-                    onClick = onExercises, modifier = Modifier.fillMaxWidth(),
-                    label = { Text(e?.name ?: "Choose exercise", maxLines = 2) },
-                    secondaryLabel = { Text(watchProgressLabel(s)) },
-                )
-            }
-            if (e != null && e.kind == ExerciseKind.ROD_MACHINE) {
-                item {
-                    val load = RodMath.snapshot(selection, inventory)
-                    Chip(
-                        onClick = onRods, modifier = Modifier.fillMaxWidth(), colors = ChipDefaults.secondaryChipColors(),
-                        label = { Text(if (load.isEmpty) "Set rods" else load.summary(), maxLines = 2) },
-                        secondaryLabel = { Text("Nominal ratings · edit") },
-                    )
-                }
-            }
-            if (supportedRep) {
-                item {
-                    Chip(
-                        onClick = {
-                            if (counting) {
-                                counting = false
-                                if (detected > 0) reps.value = detected.coerceIn(1, 999)
-                            } else {
-                                detected = 0
-                                countMessage = null
-                                counting = true
-                            }
-                        },
-                        enabled = s.status == SessionStatus.ACTIVE,
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text(if (counting) "Use detected reps" else "Count this set") },
-                        secondaryLabel = { Text(countMessage ?: "Reps done: $detected · experimental") },
-                    )
-                }
-            }
-            if (e != null && e.kind.usesReps) {
-                item {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Button(onClick = { reps.value = (reps.value - 1).coerceAtLeast(1) }, modifier = Modifier.size(ButtonDefaults.SmallButtonSize).semantics { contentDescription = "Fewer reps" }) { Text("−") }
-                        Text("${reps.value} reps", style = MaterialTheme.typography.title3)
-                        Button(onClick = { reps.value = (reps.value + 1).coerceAtMost(999) }, modifier = Modifier.size(ButtonDefaults.SmallButtonSize).semantics { contentDescription = "More reps" }) { Text("+") }
-                    }
-                }
-                item {
-                    Chip(
-                        onClick = {
-                            val load = if (e.kind == ExerciseKind.ROD_MACHINE) RodMath.snapshot(selection, inventory) else null
-                            scope.launch {
-                                val o = c.controller.dispatch(s.id, WorkoutCommand.AddSet(SetId(c.controller.newSetId()), e.id, Measurement(reps = reps.value, rods = load)))
-                                status = (o as? Outcome.Rejected)?.error?.message() ?: "Logged ${reps.value} reps"
-                                if (o is Outcome.Ok) {
-                                    counting = false
-                                    detected = 0
-                                }
-                                if (o is Outcome.Ok && settings.autoStartRest) c.controller.dispatch(s.id, WorkoutCommand.StartRest(s.restSecFor(e.id, 30)))
-                            }
-                        },
-                        enabled = s.status == SessionStatus.ACTIVE,
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Log set") },
-                    )
-                }
-            } else if (e != null) {
-                item { Text("Log ${e.kind.title.lowercase()} sets on the phone for now.", style = MaterialTheme.typography.caption3, textAlign = TextAlign.Center) }
-            }
-            status?.let { msg -> item { Text(msg, style = MaterialTheme.typography.caption2, textAlign = TextAlign.Center) } }
-            s.rest?.let { rest ->
-                item {
-                    val remaining = remember(tick, rest) { RestPolicy.remainingMs(rest, c.clock) }
-                    LaunchedEffect(rest, remaining == 0L) {
-                        if (RestPolicy.shouldAlert(rest, c.clock)) {
-                            val o = c.controller.dispatch(s.id, WorkoutCommand.MarkRestAlerted)
-                            if (o is Outcome.Ok && o.changed) c.vibrateRestDone()
-                        }
-                    }
-                    Chip(
-                        onClick = { scope.launch { c.controller.dispatch(s.id, WorkoutCommand.CancelRest) } },
-                        modifier = Modifier.fillMaxWidth(), colors = ChipDefaults.secondaryChipColors(),
-                        label = { Text(if (remaining == 0L) "Rest done" else "Rest ${formatDuration((remaining + 999) / 1000)}") },
-                        secondaryLabel = { Text(if (remaining == 0L) "Tap to dismiss" else "Tap to skip") },
-                    )
-                }
-            }
-            item {
-                Chip(
-                    onClick = { scope.launch { c.controller.dispatch(s.id, if (s.status == SessionStatus.PAUSED) WorkoutCommand.Resume else WorkoutCommand.Pause) } },
-                    modifier = Modifier.fillMaxWidth(), colors = ChipDefaults.secondaryChipColors(),
-                    label = { Text(if (s.status == SessionStatus.PAUSED) "Resume" else "Pause") },
-                )
-            }
-            item { Chip(onClick = onFinish, modifier = Modifier.fillMaxWidth(), colors = ChipDefaults.secondaryChipColors(), label = { Text("Finish workout") }) }
-        }
-    }
+    LiveWorkoutPages(s, rods, reps, onEnableHeartRate, onRods, onExercises, onFinish)
 }
 
 @Composable
@@ -683,7 +526,7 @@ private fun watchProgressLabel(s: app.repulse.core.model.WorkoutSession): String
 }
 
 @Composable
-private fun WatchCardioMetrics(session: app.repulse.core.model.WorkoutSession) {
+internal fun WatchCardioMetrics(session: app.repulse.core.model.WorkoutSession) {
     val c = LocalWear.current
     val context = LocalContext.current
     val reading by c.cardio.reading.collectAsStateWithLifecycle()

@@ -1,53 +1,65 @@
-@file:OptIn(ExperimentalLayoutApi::class)
-
 package app.repulse.mobile.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import app.repulse.core.activity.OutdoorActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.repulse.core.model.progress
-import app.repulse.core.model.restSecFor
+import app.repulse.core.activity.OutdoorActivity
 import app.repulse.core.model.ExerciseKind
 import app.repulse.core.model.SessionStatus
 import app.repulse.core.model.SetEntry
 import app.repulse.core.model.SetId
-import app.repulse.core.model.formatDuration
 import app.repulse.core.model.formatNumber
+import app.repulse.core.model.progress
+import app.repulse.core.model.restSecFor
 import app.repulse.core.workout.ActiveTime
-import app.repulse.core.workout.UserSettings
 import app.repulse.core.workout.WorkoutCommand
 import kotlinx.coroutines.launch
 
+/**
+ * The live workout: big glanceable numbers on black, the set logger, and a floating timer pill
+ * whose sheet holds End workout. Outdoor workouts show the cardio metrics instead of the logger.
+ */
 @Composable
 fun WorkoutScreen(nav: Navigator) {
     val c = LocalContainer.current
@@ -62,154 +74,212 @@ fun WorkoutScreen(nav: Navigator) {
     val outdoor = OutdoorActivity.of(active)
     LaunchedEffect(active?.id, outdoor) { if (outdoor != null) c.cardio.ensureRunning() }
     val byId = remember(exercises) { exercises.associateBy { it.id } }
+    val scheme = MaterialTheme.colorScheme
 
     var picking by remember { mutableStateOf(false) }
     var confirmFinish by remember { mutableStateOf(false) }
+    var sheetOpen by rememberSaveable { mutableStateOf(false) }
     var editing by remember { mutableStateOf<SetEntry?>(null) }
     var deleting by remember { mutableStateOf<SetEntry?>(null) }
 
-    RepulseScaffold(title = active?.title ?: "Workout", onBack = { nav.back() }, snackbar = snackbar) {
-        val s = active
-        if (s == null) {
-            Text("No workout running.", style = MaterialTheme.typography.titleMedium)
-            Button(onClick = { nav.home() }) { Text("Back to start") }
-            return@RepulseScaffold
+    val s = active
+    if (s == null) {
+        Column(Modifier.fillMaxSize().background(scheme.background).statusBarsPadding().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text("No workout running", style = MaterialTheme.typography.headlineSmall)
+            Button(onClick = { nav.tab(Routes.WORKOUT_CHOICES) }) { Text("Choose a workout") }
         }
-        fun send(cmd: WorkoutCommand) = scope.launch { c.controller.dispatch(s.id, cmd).errorText()?.let(::say) }
+        return
+    }
+    fun send(cmd: WorkoutCommand) = scope.launch { c.controller.dispatch(s.id, cmd).errorText()?.let(::say) }
+    val paused = s.status == SessionStatus.PAUSED
+    val glyph = when (outdoor) {
+        OutdoorActivity.WALK -> Glyph.WALK
+        OutdoorActivity.RUN -> Glyph.RUN
+        OutdoorActivity.CYCLE -> Glyph.CYCLE
+        null -> if (s.routineId != null) Glyph.MACHINE else Glyph.CUSTOM
+    }
+    val heart = liveHeartRate?.takeIf { it.first == s.id.value }?.second
+    rememberTicker(1000)
+    val bpm = app.repulse.core.model.HeartRate.current(heart, java.time.Instant.now())
 
-        rememberTicker(1000)
-        val paused = s.status == SessionStatus.PAUSED
-        val currentKind = s.currentExerciseId?.let { byId[it]?.kind }
-        val elapsed = ActiveTime.elapsedMs(s.clock, c.clock) / 1_000
-        if (outdoor != null) {
-            CardioDashboard(outdoor, s, elapsed, paused, { send(if (paused) WorkoutCommand.Resume else WorkoutCommand.Pause) }, { confirmFinish = true })
-        } else Panel(highlight = !paused) {
-            Eyebrow(if (paused) "Paused" else "Active time", accent = !paused)
-            Text(formatDuration(elapsed), style = MaterialTheme.typography.displayMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                if (currentKind == ExerciseKind.CARDIO) {
-                    val logged = s.liveSets.filter { it.exerciseId == s.currentExerciseId }
-                    val km = logged.sumOf { it.measurement.distance?.inMeters() ?: 0.0 } / 1_000
-                    val timed = logged.filter { it.measurement.distance != null }.sumOf { it.measurement.durationSec ?: 0 }
-                    val pace = if (km > 0 && timed > 0) formatDuration((timed / km).toLong()) else "—"
-                    StatTile(if (km > 0) formatNumber(km) else "—", "km", "Logged distance", Modifier.weight(1f))
-                    StatTile(pace, "/km", "Average pace", Modifier.weight(1f))
-                } else {
-                    StatTile(s.liveSets.size.toString(), null, "Sets", Modifier.weight(1f))
-                    StatTile(s.liveSets.sumOf { it.measurement.reps ?: 0 }.toString(), null, "Logged reps", Modifier.weight(1f))
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                OutlinedButton(
-                    onClick = { send(if (paused) WorkoutCommand.Resume else WorkoutCommand.Pause) },
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                ) { Text(if (paused) "Resume" else "Pause") }
-                Button(onClick = { confirmFinish = true }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
-                    Text("Finish")
-                }
-            }
-        }
-
-        val heart = liveHeartRate?.takeIf { it.first == s.id.value }?.second
-        val bpm = app.repulse.core.model.HeartRate.current(heart, java.time.Instant.now())
-        if (bpm != null) StatTile(bpm.toString(), "bpm", "Watch heart rate", Modifier.fillMaxWidth())
-        if (outdoor == null) {
-        SectionTitle("Exercises")
-        if (s.exercises.isEmpty()) Hint("No exercises yet. Add one below.")
-        s.exercises.forEachIndexed { i, se ->
-            val e = byId[se.exerciseId]
-            val current = i == s.currentIndex
-            Card(
-                colors = if (current) CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer) else CardDefaults.cardColors(),
-                modifier = Modifier.fillMaxWidth(),
+    Box(Modifier.fillMaxSize().background(scheme.background)) {
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().imePadding(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Column(
+                Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(22.dp),
             ) {
-                Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .selectable(selected = current, role = Role.Tab, onClick = { send(WorkoutCommand.SelectExercise(i)) }),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text((if (current) "▶ " else "") + "${i + 1}. ${e?.name ?: se.exerciseId.value}", style = MaterialTheme.typography.titleSmall)
-                            val count = s.setsFor(se.exerciseId).size
-                            Hint(listOfNotNull(e?.let { kindLabel(it) }, "$count sets", if (se.skipped) "skipped" else null).joinToString(" · "))
-                        }
+                // Top bar: activity glyph (back) and live heart rate.
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier.size(52.dp).clip(CircleShape).background(scheme.primaryContainer)
+                            .pressable { nav.back() }.semantics { contentDescription = "Back" },
+                        contentAlignment = Alignment.Center,
+                    ) { GlyphIcon(glyph, scheme.primary, 28.dp) }
+                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                        Text(s.title, style = MaterialTheme.typography.titleMedium)
+                        Text(if (paused) "Paused" else "In progress", style = MaterialTheme.typography.labelMedium, color = if (paused) scheme.onSurfaceVariant else scheme.primary)
                     }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        TextButton(enabled = i > 0, onClick = { send(WorkoutCommand.MoveExercise(i, i - 1)) }, modifier = Modifier.semantics { contentDescription = "Move ${e?.name} up" }) { Text("Up") }
-                        TextButton(enabled = i < s.exercises.lastIndex, onClick = { send(WorkoutCommand.MoveExercise(i, i + 1)) }, modifier = Modifier.semantics { contentDescription = "Move ${e?.name} down" }) { Text("Down") }
-                        TextButton(onClick = { send(WorkoutCommand.SetSkipped(i, !se.skipped)) }) { Text(if (se.skipped) "Unskip" else "Skip") }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        GlyphIcon(Glyph.HEART, if (bpm != null) scheme.error else scheme.onSurfaceVariant, 20.dp)
+                        Text(" ${bpm ?: "—"}", style = NumberStyle.copy(fontSize = MaterialTheme.typography.titleLarge.fontSize))
                     }
+                }
+
+                if (outdoor != null) {
+                    CardioDashboard(outdoor, s, ActiveTime.elapsedMs(s.clock, c.clock) / 1_000, paused, { send(if (paused) WorkoutCommand.Resume else WorkoutCommand.Pause) }, { confirmFinish = true })
+                } else {
+                    StrengthLive(
+                        s, byId, settings, paused, nav,
+                        send = ::send, say = ::say,
+                        onEdit = { editing = it }, onDelete = { deleting = it }, onAdd = { picking = true },
+                    )
+                }
+                Spacer(Modifier.height(if (sheetOpen) 320.dp else 140.dp))
+            }
+        }
+
+        SnackbarHost(snackbar, Modifier.align(Alignment.TopCenter).statusBarsPadding())
+
+        TimerPill(
+            elapsedMsAt = { ActiveTime.elapsedMs(s.clock, c.clock) },
+            paused = paused,
+            onPauseResume = { send(if (paused) WorkoutCommand.Resume else WorkoutCommand.Pause) },
+            sheetOpen = sheetOpen,
+            onToggleSheet = { sheetOpen = !sheetOpen },
+            modifier = Modifier.align(Alignment.BottomCenter),
+            sheet = {
+                SheetAction("End workout", Glyph.CLOSE, { confirmFinish = true }, destructive = true)
+                SheetAction(if (paused) "Resume" else "Pause", if (paused) Glyph.PLAY else Glyph.PAUSE, { send(if (paused) WorkoutCommand.Resume else WorkoutCommand.Pause) })
+                if (outdoor == null) SheetAction("Add exercise", Glyph.PLUS, { picking = true; sheetOpen = false })
+            },
+        )
+    }
+
+    if (picking) {
+        ExercisePickerDialog(exercises, onPick = { ex -> picking = false; send(WorkoutCommand.AddExercise(ex.id)) }, onDismiss = { picking = false })
+    }
+    if (confirmFinish) {
+        ConfirmDialog(
+            "End workout?",
+            if (outdoor != null) "Save this outdoor workout to History?" else "${s.liveSets.size} sets recorded. You can still correct sets in History.",
+            "End workout",
+            onConfirm = {
+                scope.launch {
+                    c.cardio.finish(s)
+                    nav.home()
+                    nav.go(Routes.session(s.id))
+                }
+            },
+            onDismiss = { confirmFinish = false },
+        )
+    }
+    editing?.let { set ->
+        byId[set.exerciseId]?.let { ex ->
+            EditSetDialog(set, ex, settings, null, onDismiss = { editing = null }) { m ->
+                scope.launch {
+                    val err = c.controller.dispatch(s.id, WorkoutCommand.AmendSet(set.id, m)).errorText()
+                    if (err != null) say(err) else editing = null
                 }
             }
         }
-        OutlinedButton(onClick = { picking = true }, enabled = s.status != SessionStatus.FINISHED) { Text("Add exercise") }
+    }
+    deleting?.let { set ->
+        ConfirmDialog("Delete set?", describe(set.measurement), "Delete", onConfirm = { send(WorkoutCommand.DeleteSet(set.id)) }, onDismiss = { deleting = null })
+    }
+}
 
-        val e = s.currentExerciseId?.let { byId[it] }
-        if (e != null) {
-            SectionTitle("Log: ${e.name}")
-            val index = s.currentIndex
-            s.exercises.getOrNull(index)?.let { se ->
-                SetProgressRow(s.progress(index)!!, se.targetReps)
-                TargetsEditor(se, settings.defaultRestSec) { sets, r, rest -> send(WorkoutCommand.SetTargets(index, sets, r, rest)) }
-            }
+/** Strength view: current exercise with set dots and a huge rep count, then the logger. */
+@Composable
+private fun StrengthLive(
+    s: app.repulse.core.model.WorkoutSession,
+    byId: Map<app.repulse.core.model.ExerciseId, app.repulse.core.model.Exercise>,
+    settings: app.repulse.core.workout.UserSettings,
+    paused: Boolean,
+    nav: Navigator,
+    send: (WorkoutCommand) -> Unit,
+    say: (String) -> Unit,
+    onEdit: (SetEntry) -> Unit,
+    onDelete: (SetEntry) -> Unit,
+    onAdd: () -> Unit,
+) {
+    val c = LocalContainer.current
+    val scope = rememberCoroutineScope()
+    val scheme = MaterialTheme.colorScheme
+    val e = s.currentExerciseId?.let { byId[it] }
+    val index = s.currentIndex
+    val se = s.exercises.getOrNull(index)
+
+    // Headline numbers.
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        BigMetric(s.liveSets.size.toString(), null, "Sets", Modifier.weight(1f), size = 72)
+        BigMetric(s.liveSets.sumOf { it.measurement.reps ?: 0 }.toString(), null, "Total reps", Modifier.weight(1f), size = 72)
+    }
+
+    if (e == null || se == null) {
+        Text("Add an exercise to start logging.", style = MaterialTheme.typography.bodyLarge, color = scheme.onSurfaceVariant)
+        Button(onClick = onAdd) { Text("Add exercise") }
+    } else {
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp)).background(scheme.surfaceContainer).padding(20.dp).animateContentSize(),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Text(e.name, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold), color = scheme.primary)
+            SetProgressRow(s.progress(index)!!, se.targetReps)
             if (e.kind == ExerciseKind.ROD_MACHINE) {
-                Hint("Power Rod sets are logged on the PR3000 screen, where you pick rods.")
-                Button(onClick = { nav.go(Routes.PR3000) }, modifier = Modifier.fillMaxWidth()) { Text("Open PR3000 controls") }
+                Text("Power Rod sets are logged on the machine screen, where you pick rods.", color = scheme.onSurfaceVariant)
+                Button(onClick = { nav.go(Routes.PR3000) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("Open PR3000") }
             } else {
-                val form = remember(e.id) { SetFormState(reps = s.exercises.getOrNull(s.currentIndex)?.targetReps?.toString().orEmpty(), weightUnit = settings.weightUnit) }
+                val form = remember(e.id) { SetFormState(reps = se.targetReps?.toString().orEmpty(), weightUnit = settings.weightUnit) }
                 SetFields(e.kind, form)
                 Button(
                     enabled = !paused,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp),
                     onClick = {
                         scope.launch {
                             val m = form.toMeasurement(e.kind, null)
                             val err = c.controller.dispatch(s.id, WorkoutCommand.AddSet(SetId(c.controller.newSetId()), e.id, m)).errorText()
-                            if (err != null) say(err) else {
-                                if (settings.autoStartRest && e.kind != ExerciseKind.CARDIO) c.controller.dispatch(s.id, WorkoutCommand.StartRest(s.restSecFor(e.id, 30)))
+                            if (err != null) say(err) else if (settings.autoStartRest && e.kind != ExerciseKind.CARDIO) {
+                                c.controller.dispatch(s.id, WorkoutCommand.StartRest(s.restSecFor(e.id, settings.defaultRestSec)))
                             }
                         }
                     },
-                ) { Text("Record set") }
+                ) { Text("Record set", style = MaterialTheme.typography.titleMedium) }
             }
-            SetList(s.setsFor(e.id), onEdit = { editing = it }, onDelete = { deleting = it })
-        }
-        RestCard(s, ::say)
-        }
-
-        if (picking) {
-            ExercisePickerDialog(exercises, onPick = { ex -> picking = false; send(WorkoutCommand.AddExercise(ex.id)) }, onDismiss = { picking = false })
-        }
-        if (confirmFinish) {
-            ConfirmDialog(
-                "Finish workout?",
-                if (outdoor != null) "Save this outdoor workout to History?" else "${s.liveSets.size} sets recorded. You can still correct sets in History.",
-                "Finish",
-                onConfirm = {
-                    scope.launch {
-                        c.cardio.finish(s)
-                        nav.home()
-                        nav.go(Routes.session(s.id))
-                    }
-                },
-                onDismiss = { confirmFinish = false },
-            )
-        }
-        editing?.let { set ->
-            byId[set.exerciseId]?.let { ex ->
-                EditSetDialog(set, ex, settings, null, onDismiss = { editing = null }) { m ->
-                    scope.launch {
-                        val err = c.controller.dispatch(s.id, WorkoutCommand.AmendSet(set.id, m)).errorText()
-                        if (err != null) say(err) else editing = null
-                    }
-                }
-            }
-        }
-        deleting?.let { set ->
-            ConfirmDialog("Delete set?", describe(set.measurement), "Delete", onConfirm = { send(WorkoutCommand.DeleteSet(set.id)) }, onDismiss = { deleting = null })
+            TargetsEditor(se, settings.defaultRestSec) { sets, r, rest -> send(WorkoutCommand.SetTargets(index, sets, r, rest)) }
+            SetList(s.setsFor(e.id), onEdit = onEdit, onDelete = onDelete)
         }
     }
+
+    RestCard(s, say)
+
+    if (s.exercises.size > 1) {
+        Eyebrow("Up next")
+        s.exercises.forEachIndexed { i, x ->
+            val ex = byId[x.exerciseId]
+            val current = i == s.currentIndex
+            val bg by animateColorAsState(if (current) scheme.primaryContainer else scheme.surfaceContainer, label = "row")
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(bg)
+                    .pressable(role = Role.Tab) { send(WorkoutCommand.SelectExercise(i)) }
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("%02d".format(i + 1), style = NumberStyle.copy(fontSize = MaterialTheme.typography.titleMedium.fontSize), color = scheme.primary)
+                Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                    Text(ex?.name ?: x.exerciseId.value, style = MaterialTheme.typography.titleMedium)
+                    val p = s.progress(i)!!
+                    Text(
+                        listOfNotNull(p.target?.let { "${p.done}/$it sets" } ?: "${p.done} sets", if (x.skipped) "skipped" else null).joinToString(" · "),
+                        style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant,
+                    )
+                }
+                androidx.compose.material3.TextButton(onClick = { send(WorkoutCommand.SetSkipped(i, !x.skipped)) }) { Text(if (x.skipped) "Unskip" else "Skip") }
+            }
+        }
+    }
+    val volume = s.liveSets.sumOf { (it.measurement.reps ?: 0) * (it.measurement.weight?.value ?: 0.0) }
+    if (volume > 0) Text("Free-weight volume ${formatNumber(volume)}", color = scheme.onSurfaceVariant)
 }
