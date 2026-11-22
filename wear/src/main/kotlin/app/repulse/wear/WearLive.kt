@@ -1,5 +1,7 @@
 package app.repulse.wear
 
+import app.repulse.core.model.SessionId
+import app.repulse.core.activity.CalorieEstimate
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -275,7 +277,8 @@ private fun MainPage(
                         measured?.takeIf { it.first == s.id }?.second, weightKg, seconds,
                         app.repulse.core.activity.strengthCalories(weightKg, seconds),
                     )
-                    Text(elapsed + (kcal?.let { " · " + (if (it.measured) "" else "~") + "${it.active} cal" } ?: ""), style = WatchNumber.copy(fontSize = 13.sp, color = if (paused) WearPalette.Muted else WearPalette.Lime))
+                    val shown = steadyCalories(s.id, kcal)
+                    Text(elapsed + (shown?.let { " · " + (if (it.measured) "" else "~") + "${it.active} cal" } ?: ""), style = WatchNumber.copy(fontSize = 13.sp, color = if (paused) WearPalette.Muted else WearPalette.Lime))
                 }
                 if (e?.kind?.usesReps == true) {
                     RoundGlyphButton(Glyph.CHECK, "Log ${reps.value} reps", {
@@ -403,4 +406,17 @@ internal fun PhoneWorkoutScreen(onClose: () -> Unit) {
             message?.let { Text(it, fontSize = 11.sp, color = WearPalette.Mint, textAlign = TextAlign.Center) }
         }
     }
+}
+
+private val caloriePeaks = HashMap<String, Int>()
+
+/**
+ * Measured active calories are the watch's total minus resting time. When the watch loses
+ * contact the total stalls while resting keeps accruing, so the live number would count down.
+ * Show the highest measured value so far for the workout instead.
+ */
+internal fun steadyCalories(id: SessionId, kcal: CalorieEstimate?): CalorieEstimate? {
+    if (kcal == null || !kcal.measured) return kcal
+    val peak = synchronized(caloriePeaks) { maxOf(caloriePeaks[id.value] ?: 0, kcal.active).also { caloriePeaks[id.value] = it } }
+    return kcal.copy(active = peak)
 }
