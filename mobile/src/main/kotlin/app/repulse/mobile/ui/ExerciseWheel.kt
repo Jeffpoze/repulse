@@ -26,6 +26,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -81,6 +83,16 @@ fun ExerciseWheel(items: List<Exercise>, selectedId: ExerciseId?, onSelect: (Exe
                 val e = currentItems.getOrNull(index) ?: return@collect
                 if (e.id != currentSelected) currentOnSelect(e)
             }
+    }
+    // A light tick each time a new row crosses the middle band while the wheel moves, like a
+    // picker's detents. Programmatic jumps when the wheel first appears don't tick.
+    val haptics = LocalHapticFeedback.current
+    LaunchedEffect(state) {
+        snapshotFlow { centered }
+            .distinctUntilChanged()
+            .drop(1)
+            .filter { state.isScrollInProgress }
+            .collect { haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick) }
     }
     // Follow a choice made elsewhere (routine order, another view).
     LaunchedEffect(selectedId) {

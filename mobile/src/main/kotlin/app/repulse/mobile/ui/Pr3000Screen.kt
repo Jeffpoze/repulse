@@ -224,12 +224,20 @@ fun Pr3000Screen(nav: Navigator) {
         // Choose by machine, body area or list: same actions, three presentations.
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = view == VIEW_MACHINE, onClick = { view = VIEW_MACHINE }, label = { Text("Machine view") })
-            FilterChip(selected = view == VIEW_AREA, onClick = { view = VIEW_AREA }, label = { Text("By body area") })
+            FilterChip(
+                selected = view == VIEW_AREA,
+                onClick = {
+                    view = VIEW_AREA
+                    // Open on an area so the wheel shows right away: the current exercise's, else Chest.
+                    if (areaKey == null) areaKey = (exercise?.let { Muscles.areasOf(it.id).firstOrNull() } ?: BodyArea.CHEST).name
+                },
+                label = { Text("By body area") },
+            )
             FilterChip(selected = view == VIEW_LIST, onClick = { view = VIEW_LIST }, label = { Text("Exercise list") })
         }
 
         if (view == VIEW_AREA) {
-            val area = areaKey?.let { runCatching { BodyArea.valueOf(it) }.getOrNull() }
+            val area = areaKey?.let { runCatching { BodyArea.valueOf(it) }.getOrNull() } ?: BodyArea.CHEST
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (a in BodyArea.entries) {
                     FilterChip(
@@ -242,27 +250,23 @@ fun Pr3000Screen(nav: Navigator) {
                     )
                 }
             }
-            if (area == null) {
-                Hint("Pick an area to see only its exercises. An exercise that works several areas shows under each one.")
+            val here = (machine + offMachine).distinctBy { it.id }.filter { area in Muscles.areasOf(it.id) }
+            if (here.isEmpty()) {
+                Hint("No ${area.title.lowercase()} exercises yet.")
             } else {
-                val here = (machine + offMachine).distinctBy { it.id }.filter { area in Muscles.areasOf(it.id) }
-                if (here.isEmpty()) {
-                    Hint("No ${area.title.lowercase()} exercises yet.")
-                } else {
-                    // Scroll wheel of this area's exercises; the one in the middle is chosen.
-                    Panel {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("${area.title} exercise", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                            Tag(exercise?.takeIf { area in Muscles.areasOf(it.id) }?.name ?: "Scroll to choose", accent = true)
-                        }
-                        androidx.compose.runtime.key(area) {
-                            ExerciseWheel(here, exercise?.id, onSelect = ::choose)
-                        }
-                        exercise?.takeIf { e -> here.any { it.id == e.id } }?.let { e ->
-                            val where = e.station?.let { "${stationNumber(it)}. ${it.title}" } ?: kindLabel(e)
-                            val also = (Muscles.areasOf(e.id) - area).joinToString { it.title }
-                            Hint(if (also.isEmpty()) where else "$where · also works $also")
-                        }
+                // Scroll wheel of this area's exercises; the one in the middle is chosen.
+                Panel {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("${area.title} exercise", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                        Tag(exercise?.takeIf { area in Muscles.areasOf(it.id) }?.name ?: "Scroll to choose", accent = true)
+                    }
+                    androidx.compose.runtime.key(area) {
+                        ExerciseWheel(here, exercise?.id, onSelect = ::choose)
+                    }
+                    exercise?.takeIf { e -> here.any { it.id == e.id } }?.let { e ->
+                        val where = e.station?.let { "${stationNumber(it)}. ${it.title}" } ?: kindLabel(e)
+                        val also = (Muscles.areasOf(e.id) - area).joinToString { it.title }
+                        Hint(if (also.isEmpty()) where else "$where · also works $also")
                     }
                 }
             }
@@ -387,7 +391,6 @@ fun Pr3000Screen(nav: Navigator) {
         } else {
             Hint(
                 when {
-                    view == VIEW_AREA && areaKey == null -> "Choose a body area, then an exercise."
                     view == VIEW_MACHINE && station == null -> "Choose a station, then an exercise."
                     else -> "Choose an exercise to record a set."
                 },
