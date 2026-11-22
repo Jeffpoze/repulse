@@ -26,6 +26,7 @@ import app.repulse.core.workout.UserSettings
 import app.repulse.core.workout.WorkoutController
 import app.repulse.core.workout.message
 import app.repulse.core.workout.Insights
+import app.repulse.mobile.ui.journalWorkout
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.SharingStarted
@@ -117,6 +118,17 @@ class AppContainer(context: Context) {
         .mapLatest { list ->
             val now = Instant.now()
             Insights.compute(sessions.finishedSince(now.minus(Duration.ofDays(400))), list.associateBy { it.id }, now, ZoneId.systemDefault())
+        }
+        .stateIn(scope, SharingStarted.Eagerly, null)
+
+    /** Progress journal: latest workout, weekly calories and awards, from the last ~13 months. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val trainingJournal: StateFlow<app.repulse.core.activity.Journal?> = combine(history, exercises, cardio.weight) { _, list, kg -> list to kg }
+        .mapLatest { (list, kg) ->
+            val now = Instant.now()
+            val byId = list.associateBy { it.id }
+            val workouts = sessions.finishedSince(now.minus(Duration.ofDays(400))).map { journalWorkout(it, byId, kg) }
+            app.repulse.core.activity.Journal.compute(workouts, now, ZoneId.systemDefault())
         }
         .stateIn(scope, SharingStarted.Eagerly, null)
 

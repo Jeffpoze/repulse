@@ -50,6 +50,14 @@ fun HistoryScreen(nav: Navigator) {
     val c = LocalContainer.current
     val rows by c.history.collectAsStateWithLifecycle()
     RepulseScaffold(title = "History", onBack = { nav.back() }) {
+        HistoryList(rows, nav)
+    }
+}
+
+/** Finished workouts, newest first; tap one for its details. */
+@Composable
+internal fun HistoryList(rows: List<app.repulse.core.workout.HistoryRow>, nav: Navigator) {
+    run {
         if (rows.isEmpty()) Hint("Finished workouts appear here.")
         for (row in rows) {
             Card(Modifier.fillMaxWidth().clickable { nav.go(Routes.session(row.id)) }) {
@@ -190,7 +198,7 @@ fun SessionDetailScreen(nav: Navigator, id: SessionId) {
 }
 
 @Composable
-private fun HeartRateChart(samples: List<HeartRateSampleEntity>) {
+internal fun HeartRateChart(samples: List<HeartRateSampleEntity>) {
     if (samples.isEmpty()) return
     val color = MaterialTheme.colorScheme.primary
     val first = samples.first().epochMs
