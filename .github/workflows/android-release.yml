@@ -2,7 +2,8 @@ name: Publish REPULSE release
 
 on:
   push:
-    tags: ['v*']
+    # A version tag (v1.2.3), or "repulse" for a release named just "REPULSE" with no version.
+    tags: ['v*', 'repulse']
 
 permissions:
   contents: read
@@ -32,10 +33,12 @@ jobs:
       - name: Compile, lint and test
         run: |
           set -euo pipefail
-          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           git merge-base --is-ancestor HEAD refs/remotes/origin/main
-          version="${GITHUB_REF_NAME#v}"
-          grep -Fx "repulse.versionName=$version" gradle.properties
+          if [[ "$GITHUB_REF_NAME" != "repulse" ]]; then
+            [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+            version="${GITHUB_REF_NAME#v}"
+            grep -Fx "repulse.versionName=$version" gradle.properties
+          fi
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
           ./gradlew --no-daemon check :mobile:lintRelease :wear:lintRelease :mobile:assembleRelease :wear:assembleRelease
       - name: Sign and verify phone and watch
@@ -72,5 +75,7 @@ jobs:
         run: |
           set -euo pipefail
           cat dist/phone/SHA256SUMS.txt dist/wear/SHA256SUMS.txt > SHA256SUMS.txt
-          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
+          title="$GITHUB_REF_NAME"
+          [[ "$GITHUB_REF_NAME" == "repulse" ]] && title="REPULSE"
+          gh release create "$GITHUB_REF_NAME" --title "$title" --latest --verify-tag --generate-notes \
             dist/phone/repulse-phone-release.apk dist/wear/repulse-wear-release.apk SHA256SUMS.txt
