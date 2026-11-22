@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -195,6 +196,8 @@ fun HomeScreen(nav: Navigator) {
                 if (active != null) Hint("Finish the current workout to start another.")
 
                 Hint("Build ${BuildConfig.VERSION_NAME}. Coming later: Health Connect.")
+                // Room for the floating tab bar.
+                androidx.compose.foundation.layout.Spacer(Modifier.height(BOTTOM_BAR_SPACE))
             }
         }
     }

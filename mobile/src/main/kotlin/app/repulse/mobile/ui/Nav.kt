@@ -46,7 +46,8 @@ import app.repulse.core.model.RoutineId
 import app.repulse.core.model.SessionId
 
 /** Space to leave at the bottom of scrolling screens so the floating tab bar never hides content. */
-val BOTTOM_BAR_SPACE = 104.dp
+// The bar is ~106dp tall (24 fade + 72 pill + 10 margin) above the system nav bar, plus breathing room.
+val BOTTOM_BAR_SPACE = 124.dp
 
 /** Minimal back-stack navigation. Routes are strings so the stack survives process death. */
 class Navigator(private val get: () -> List<String>, private val set: (List<String>) -> Unit) {
