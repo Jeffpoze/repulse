@@ -1,8 +1,8 @@
 # REPULSE
 
-An offline workout logger for Android phones and Wear OS watches, built around the **Bowflex PR3000** Power Rod home gym. Both apps are native Kotlin and Jetpack Compose.
+An offline-capable workout logger for Android phones and Wear OS watches, built around the **Bowflex PR3000** Power Rod home gym. Both apps are native Kotlin and Jetpack Compose.
 
-> **Status: Phase 1, offline MVP.** The phone and watch each work on their own. Watch↔phone sync, Health Connect, watch heart rate, export/import, trends and automatic rep counting are **not in this build**. See [docs/STATUS.md](docs/STATUS.md).
+> **v0.2.0:** Log workouts offline on the phone or watch, pair the watch for home Wi-Fi sync, and connect the Android phone to NutriJournal for encrypted workout and weight sync. See [docs/STATUS.md](docs/STATUS.md) for verification and remaining work.
 
 ## What works now
 
@@ -12,7 +12,9 @@ An offline workout logger for Android phones and Wear OS watches, built around t
 - **General logging:** a catalog of strength, free-weight, bodyweight, timed-hold and cardio exercises, plus your own custom exercises. Empty workouts and routine workouts. You can add, reorder and skip exercises, record sets, and correct or delete them.
 - **Rest timer:** configurable default, auto-start after a set, +30 s and skip. It recovers after the app is killed or the device restarts, and vibrates once when rest ends.
 - **History:** finished workouts with per-exercise sets and separate totals (free-weight volume, bodyweight reps, Power Rod sets). You can correct a set (each correction is saved as a new revision), delete a set or workout, or repeat a workout.
-- **Watch:** starts the PR3000 routine or an empty workout with no phone. Logs reps (buttons or rotating the crown/bezel), edits left/right rods with presets, mirror and last-used, runs rest with haptics, and finishes.
+- **Watch:** starts the PR3000 routine or an empty workout with no phone. Logs reps (buttons or rotating the crown/bezel), edits left/right rods with presets, mirror and last-used, runs rest with haptics, and finishes. With permission, it also records heart rate during workouts.
+- **Watch sync:** pair the phone and watch on the same home Wi-Fi to bring completed watch workouts to the phone and send routines, exercises and rods to the watch.
+- **NutriJournal sync:** send finished REPULSE workouts as read-only entries, including estimated active calories when available. REPULSE can import the latest eligible Apple Health weight via NutriJournal and use it for calorie estimates when there’s no manual override.
 
 ### About the rods
 
@@ -27,55 +29,55 @@ An offline workout logger for Android phones and Wear OS watches, built around t
 
 **On the watch:** **Bowflex PR3000** starts the routine. Tap the exercise name to switch exercises, tap the rod summary to edit rods, turn the crown/bezel or use −/+ for reps, then **Log set**.
 
+## Connect NutriJournal
+
+1. On the iPhone, open **NutriJournal → Settings → Sync**. If sync is off, tap **Start here**. Open **Pairing code** to display the QR code.
+2. On the Android phone, open **REPULSE → Summary → More → Connect NutriJournal**. Tap **Scan pairing QR**, or paste the code from NutriJournal. Keep the pairing code private.
+3. Confirm REPULSE shows **Connected** and a **Last synced** time. Tap **Sync now** in REPULSE and **Sync** in NutriJournal if you want to check immediately.
+4. To check workout sync, finish a REPULSE workout and look under **Diary → REPULSE workouts** on the iPhone for that date. To check weight import, look for **NutriJournal weight** on the REPULSE connection screen after NutriJournal has imported a weight from Apple Health.
+
+The connection screen uses your REPULSE weight unit preference and the Android phone’s local time. Pairing and weight import worked in a live test with an iPhone and Pixel 9.
+
 ## Download and install (no Android Studio needed)
 
-1. Open the repository's **Actions** tab → **Android build** → the latest green run on `main`.
-2. Download **repulse-phone-debug** and **repulse-wear-debug** *from the same run*. Each ZIP holds the APK, `SHA256SUMS.txt` and `build-info.txt` (commit, run and signing-certificate fingerprint).
-3. Check the checksum. On Windows PowerShell:
-   ```powershell
-   Get-FileHash .\repulse-phone-debug.apk -Algorithm SHA256
-   ```
-4. **Phone:** open the APK from a trusted file manager and allow installs from that app when prompted, or use [Platform Tools](https://developer.android.com/tools/releases/platform-tools):
-   ```powershell
-   adb -s PHONE_SERIAL install -r repulse-phone-debug.apk
-   ```
-5. **Watch (Galaxy Watch Ultra):** pair it with your phone in Galaxy Wearable first. On the watch, turn on **Developer options** and then **Wireless debugging**, and use a trusted Wi-Fi network:
-   ```powershell
-   adb pair WATCH_IP:PAIRING_PORT
-   ```
-   ```powershell
-   adb connect WATCH_IP:DEBUG_PORT
-   ```
-   ```powershell
-   adb -s WATCH_IP:DEBUG_PORT install -r repulse-wear-debug.apk
-   ```
-   The pairing and debug ports differ, so read both from the watch screen. Turn off wireless debugging afterwards.
-6. Open both apps. The home screen footer shows the build version.
+Use [GitHub Releases](https://github.com/Jeffpoze/repulse/releases) for the production-signed phone and watch APKs. The features documented here ship in v0.2.0. When choosing a release, download both APKs and `SHA256SUMS.txt` from that release.
 
-**Pairing for sync:** not needed yet. Each app keeps its own data in this build.
+1. Check the APK checksum against `SHA256SUMS.txt`. On macOS, run `shasum -a 256 repulse-phone-release.apk`. On Windows PowerShell, run `Get-FileHash .\repulse-phone-release.apk -Algorithm SHA256`.
+2. **Phone:** open `repulse-phone-release.apk` from a trusted file manager, or use [Platform Tools](https://developer.android.com/tools/releases/platform-tools):
+   ```sh
+   adb -s PHONE_SERIAL install -r repulse-phone-release.apk
+   ```
+3. **Watch (Galaxy Watch Ultra):** pair it with the phone in Galaxy Wearable. On the watch, enable wireless debugging in Developer options, then use the pairing port and debugging port shown on the watch:
+   ```sh
+   adb pair WATCH_IP:PAIRING_PORT
+   adb connect WATCH_IP:DEBUG_PORT
+   adb -s WATCH_IP:DEBUG_PORT install -r repulse-wear-release.apk
+   ```
+   Turn off wireless debugging afterwards.
+4. For REPULSE’s own watch sync, open **Watch sync · home Wi-Fi** on the phone and tap **Pair a watch**. On the watch, open **Phone sync → Pair with phone**. Confirm the numbers match on both devices.
 
 ### Upgrading
 
-Every debug build is signed with the same committed debug key ([signing/README.md](signing/README.md)), so a newer `repulse-*-debug` APK installs over an older one with `adb install -r` or a file manager, and **keeps your workout data**. Builds made before this key was introduced (21 Nov 2026) used per-run keys; replacing one of those needs a one-time uninstall, which erases that device's data. Debug builds use the application ID `app.repulse.debug` on both devices.
+Install a production APK over an existing production build with `adb install -r` to preserve its workout history. Debug APKs from GitHub Actions use the separate application ID `app.repulse.debug` and have separate local data. See [signing/README.md](signing/README.md) for signing details.
 
 ### Permissions
 
 - **Vibration** (phone and watch), for the rest-timer alert.
-- **Watch only, asked when you start a workout:** heart rate (`BODY_SENSORS` up to Wear OS 5, `health.READ_HEART_RATE` on Wear OS 6) and notifications. Heart rate is read through Health Services only during a workout you start, saved with that workout on the watch, and never leaves it. If you deny it, or another app (for example Samsung Health) is already tracking a workout, logging works as before and the watch shows why there is no heart rate.
-- No location, no network access, and no health data on the phone in this build.
+- **Watch only, asked when you start a workout:** heart rate (`BODY_SENSORS` up to Wear OS 5, `health.READ_HEART_RATE` on Wear OS 6) and notifications. Heart rate is read through Health Services only during a workout you start, saved with that workout, and can sync to your paired phone over home Wi-Fi. If you deny it, or another app (for example Samsung Health) is already tracking a workout, logging works as before and the watch shows why there is no heart rate.
+- **Phone camera**, requested only when you choose to scan the NutriJournal pairing QR. You can paste the code instead.
 
 ## Privacy and data
 
-All data stays in each app's private storage on that device. There's no account, analytics, ads or network calls. The database is excluded from Android cloud backup and device-to-device transfer. Uninstalling the app deletes its data.
+REPULSE stores workout data locally. Watch sync uses your home network. If you connect NutriJournal, the apps exchange encrypted data through NutriJournal’s relay. REPULSE sends finished workout summaries and keeps the imported weight it needs for estimates. The database is excluded from Android cloud backup and device-to-device transfer. Uninstalling the app deletes that installation’s local data.
 
 ## Troubleshooting
 
 | Problem | What to do |
 |---|---|
-| "App not installed" or `INSTALL_FAILED_UPDATE_INCOMPATIBLE` when updating | The installed app came from an older build with a different key. Uninstall once (this erases its data), then install; later builds update in place. |
-| Watch install fails with `INSTALL_FAILED_...` | Check that `adb devices` lists the watch, and that you downloaded `repulse-wear-debug` (the watch APK). |
+| "App not installed" or `INSTALL_FAILED_UPDATE_INCOMPATIBLE` when updating | Check that the APK is the correct build for your device and uses the same signing key. Keep the existing installation if you need its workout history. |
+| Watch install fails with `INSTALL_FAILED_...` | Check that `adb devices` lists the watch, and that you downloaded `repulse-wear-release.apk` (the watch APK). |
 | `adb pair` fails | Pairing codes expire quickly. Reopen *Wireless debugging → Pair new device* and use the new port and code. Both devices must be on the same network. |
-| Rest alert didn't vibrate | In this build the alert fires while the app is open. Background alerts on the watch need the ongoing-workout service, which is planned. |
+| Rest alert didn't vibrate | On the watch, screen-off alerts require an active workout and heart-rate permission. Without that permission, alerts fire while REPULSE is visible. |
 | A preset says rods are missing | The preset needs active rods of those ratings on each side. Restore or add rods under **Power Rods & settings**. |
 
 ## Building
@@ -90,4 +92,4 @@ GitHub Actions does all builds. No local Android SDK is needed; see [docs/TOOLCH
 | `:mobile` | Phone Compose Material 3 app |
 | `:wear` | Wear OS Compose app |
 
-Planned modules (`:core:sync`, `:core:wear-transport`, `:core:health-connect`, `:core:rep-detection`) will be added with their features.
+The sync modules are `:core:sync` for shared protocol code, `:core:lan-sync` for phone/watch transport, and `:core:nj-sync` for NutriJournal’s encrypted wire format.

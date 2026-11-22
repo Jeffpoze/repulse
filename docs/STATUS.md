@@ -1,34 +1,30 @@
-# Status by completion gate
+# REPULSE v0.2.0 status
 
-## Gate 1: Offline MVP (this phase)
+## Workout logging and distribution
 
 | Item | State |
 |---|---|
-| Phone and watch debug APKs from one CI run, same key, verified identity and watch feature | Built in CI with the fixed debug key; CI checks the certificate |
-| Interactive PR3000 screen: schematic, station list, exercise list, rod banks, presets, mirror preview, last used | Implemented |
-| Editable *Bowflex PR3000 — Full Body* routine; general catalog, custom exercises, routines | Implemented |
-| Manual logging, amend (revisioned), delete (tombstone), repeat, reorder/skip | Implemented |
-| Rest timer from persisted deadlines, reboot fallback, haptics once | Implemented; alerts fire only while the app is visible |
-| Watch: standalone start, log, rods, rest haptics, finish | Implemented, except the ongoing-activity foreground service |
-| JVM tests: rods, validation, engine, timers | Written; CI runs them |
-| Room and Compose instrumented tests | Written; run by *Android instrumented tests* on `main` |
-| Physical device smoke test | **Pending.** See [DEVICE-QA.md](DEVICE-QA.md) |
+| Phone and Wear OS workout logging, PR3000 schematic and rod banks, editable routines, and history | Implemented |
+| Rest timer from persisted deadlines, reboot fallback, and haptics | Implemented. On the watch, screen-off alerts require an ongoing workout and heart-rate permission. |
+| Watch heart rate through Health Services | Implemented for user-started workouts, with permission and capability checks. Heart rate can sync to the paired phone with the workout. |
+| Production phone and watch APKs | The release workflow tests, signs and publishes both APKs and their checksums. Get published versions from [GitHub Releases](https://github.com/Jeffpoze/repulse/releases). |
+| Physical device smoke testing | See [DEVICE-QA.md](DEVICE-QA.md) for the remaining checklist. |
 
-Known gaps in gate 1:
+## Sync in v0.2.0
 
-- Watch: an ongoing-workout foreground service (with Ongoing Activity) runs while a workout is open **and heart-rate permission is granted**; it delivers screen-off rest alerts. Without the permission, rest alerts still fire only while the app is visible.
-- On the watch, crown/bezel rotation adjusts reps on the workout screen instead of scrolling it; touch scrolling still works.
-- History list dates use the phone's current offset (the detail view uses the recorded offset).
+| Connection | Setup and behavior |
+|---|---|
+| REPULSE phone ↔ Wear OS | Pair once on the same home Wi-Fi. Finished watch workouts sync to the phone, and routines, exercises and rods sync to the watch. |
+| REPULSE ↔ NutriJournal | On iPhone, open **NutriJournal → Settings → Sync → Pairing code**. On Android, open **REPULSE → Summary → More → Connect NutriJournal** and scan the QR or paste the code. |
+| Finished workouts | REPULSE sends finished workouts through NutriJournal’s encrypted relay. NutriJournal shows them as read-only and includes estimated active calories in Burned and Net when available. |
+| Apple Health weight | REPULSE imports the latest eligible weight via NutriJournal and uses it for estimates when no manual override is set. The connection screen follows the REPULSE weight-unit preference and the Android phone’s local time. |
 
-## Gate 2: Sync beta (not started)
+**Device verification:** Pairing and weight import worked between an iPhone running the NutriJournal sync build and a Pixel 9 running REPULSE. The Pixel showed **Connected**, a **Last synced** timestamp and an imported weight. The pounds and local-time display fixes were added after that check. Workout export, hide/edit behavior and calorie totals remain on the end-to-end checklist in [NutriJournal PR #7](https://github.com/Jeffpoze/nutrition-journal/pull/7).
 
-Data Layer transport, versioned envelopes, outbox/inbox with ACKs, authority per session, template push to the watch, and the signed beta channel (`android-beta.yml`).
+**Automated verification:** The Android CI build for the sync changes passed build, unit tests, lint and APK signature verification. The sync protocol tests and Room migration tests check the wire format and database upgrade.
 
-## Gate 3: Health (in progress)
+## Remaining work
 
-- Done (needs device evidence): watch heart rate through Health Services during a workout, permission, capability and competing-workout fallbacks, stale readings shown as unavailable, samples stored per session (schema v2 with a tested v1 migration), average and max per workout on the watch.
-- Next: calories from Health Services, Health Connect export on the phone (opt-in), heart rate on the phone after sync.
-
-## Gate 4: Training and distribution (not started)
-
-Versioned export/import, trends and PRs, opt-in suggestions, signed upgrade test. Rep detection stays an experiment that needs real-device evidence before it ships.
+- Verify the production-signed phone and watch upgrade in place on real devices and run the remaining sync checks above.
+- Add opt-in Health Connect export. Automatic rep detection still needs real-device evidence.
+- On the watch, the crown or bezel adjusts reps on the workout screen. Use touch to scroll.
