@@ -1,4 +1,16 @@
-# REPULSE v0.2.0 status
+# REPULSE v0.3.0 status
+
+## New in v0.3.0
+
+| Item | State |
+|---|---|
+| Body-area exercise picker (scroll wheel with haptic ticks) on the PR3000 screen | Implemented. Checked on a Pixel 9. |
+| Watch-measured calories (Health Services) with body weight shared phone → watch | Implemented. Checked on a Pixel 9 and Galaxy Watch Ultra: measured calories reached the phone as "Active calories · watch". The watch asks for activity recognition before a workout starts. |
+| Live workout dashboard: PR3000 hero or timer dial, burn-rate ruler, tiles by workout type, heart-rate graph; condensed watch tiles | Implemented. Phone checked on an emulator, watch tiles on a Galaxy Watch Ultra during a live workout. |
+| Phone keeps the watch link up during workouts with the screen off (foreground service) | Implemented. Checked on an emulator; not yet on the Pixel during a real workout. |
+| Progress journal: latest workout, 4-week calories with average, goal rings, awards, past workouts | Implemented. Checked on a Pixel 9 with real history. |
+| GPS routes on phone and watch: live trail, OpenStreetMap route page, splits, climb, GPX export | Implemented. Checked on an emulator with simulated GPS. Not yet checked on a real outdoor walk or with a route syncing from the watch. |
+
 
 ## Workout logging and distribution
 
@@ -10,7 +22,7 @@
 | Production phone and watch APKs | The release workflow tests, signs and publishes both APKs and their checksums. Get published versions from [GitHub Releases](https://github.com/Jeffpoze/repulse/releases). |
 | Physical device smoke testing | See [DEVICE-QA.md](DEVICE-QA.md) for the remaining checklist. |
 
-## Sync in v0.2.0
+## Sync (since v0.2.0)
 
 | Connection | Setup and behavior |
 |---|---|

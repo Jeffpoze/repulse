@@ -2,7 +2,7 @@
 
 An offline-capable workout logger for Android phones and Wear OS watches, built around the **Bowflex PR3000** Power Rod home gym. Both apps are native Kotlin and Jetpack Compose.
 
-> **v0.2.0:** Log workouts offline on the phone or watch, pair the watch for home Wi-Fi sync, and connect the Android phone to NutriJournal for encrypted workout and weight sync. See [docs/STATUS.md](docs/STATUS.md) for verification and remaining work.
+> **v0.3.0:** Live workout dashboards on phone and watch (burn rate, tiles, heart-rate graph), GPS routes with a live trail, OpenStreetMap, splits and GPX export, a Progress journal with weekly calories, goal rings and awards, a body-area exercise picker, and watch-measured calories shared with NutriJournal. Also in v0.2.0: offline logging on phone and watch, home Wi-Fi sync and encrypted NutriJournal sync. See [docs/STATUS.md](docs/STATUS.md) for verification and remaining work.
 
 ## What works now
 
@@ -40,7 +40,7 @@ The connection screen uses your REPULSE weight unit preference and the Android p
 
 ## Download and install (no Android Studio needed)
 
-Use [GitHub Releases](https://github.com/Jeffpoze/repulse/releases) for the production-signed phone and watch APKs. The features documented here ship in v0.2.0. When choosing a release, download both APKs and `SHA256SUMS.txt` from that release.
+Use [GitHub Releases](https://github.com/Jeffpoze/repulse/releases) for the production-signed phone and watch APKs. The features documented here ship in v0.3.0. When choosing a release, download both APKs and `SHA256SUMS.txt` from that release.
 
 1. Check the APK checksum against `SHA256SUMS.txt`. On macOS, run `shasum -a 256 repulse-phone-release.apk`. On Windows PowerShell, run `Get-FileHash .\repulse-phone-release.apk -Algorithm SHA256`.
 2. **Phone:** open `repulse-phone-release.apk` from a trusted file manager, or use [Platform Tools](https://developer.android.com/tools/releases/platform-tools):
