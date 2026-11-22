@@ -163,8 +163,10 @@ fun WearApp() {
         }
         composable(Dest.START) { entry ->
             val kind = WatchStart.of(entry.arguments?.getString("kind")) ?: WatchStart.CUSTOM
+            // Ask before Play, so Health Services starts the exercise with calories included. Asking
+            // only when heart rate was missing skipped activity recognition after an upgrade.
+            LaunchedEffect(Unit) { if (needsWorkoutPermissions(context)) askForHeartRate() }
             StartScreen(kind) {
-                if (!hasHeartRatePermission(context)) askForHeartRate()
                 nav.navigate(Dest.WORKOUT) { popUpTo(Dest.HOME) }
             }
         }

@@ -53,6 +53,13 @@ fun heartRatePermission(): String =
 fun hasHeartRatePermission(context: Context): Boolean =
     ContextCompat.checkSelfPermission(context, heartRatePermission()) == PackageManager.PERMISSION_GRANTED
 
+/** Activity recognition lets Health Services measure calories alongside heart rate. */
+fun hasActivityPermission(context: Context): Boolean =
+    ContextCompat.checkSelfPermission(context, Manifest.permission.ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_GRANTED
+
+/** Whether a workout start should still ask for heart rate or activity recognition (measured calories). */
+fun needsWorkoutPermissions(context: Context): Boolean = !hasHeartRatePermission(context) || !hasActivityPermission(context)
+
 /**
  * Health Services adapter. Starts an exercise only for a visible user-started workout, never
  * takes over another app's exercise, records only genuine plausible readings, and releases the
@@ -165,7 +172,7 @@ class HeartRateMonitor(
                     register()
                     // Calories need activity recognition; ask for them only when the watch supports and allows it.
                     val withCalories = DataType.CALORIES_TOTAL in caps.getExerciseTypeCapabilities(type).supportedDataTypes &&
-                        ContextCompat.checkSelfPermission(context, Manifest.permission.ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_GRANTED
+                        hasActivityPermission(context)
                     fun config(calories: Boolean) = ExerciseConfig.builder(type)
                         .setDataTypes(if (calories) setOf(DataType.HEART_RATE_BPM, DataType.CALORIES_TOTAL) else setOf(DataType.HEART_RATE_BPM))
                         .setIsAutoPauseAndResumeEnabled(false)
