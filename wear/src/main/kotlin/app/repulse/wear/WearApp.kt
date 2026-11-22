@@ -229,7 +229,7 @@ private fun HomeScreen(onWorkout: () -> Unit, onHistory: () -> Unit, onSync: () 
             item { Chip(onClick = onEnablePhoneHeartRate, modifier = Modifier.fillMaxWidth(), label = { Text("Enable phone heart rate") }) }
         }
         if (s != null) {
-            item { WatchActivityCard(Glyph.WORKOUT, s.title, "Resume workout", onWorkout, highlight = true) }
+            item { WatchActivityCard(glyphForTitle(s.title), s.title, "Resume workout", onWorkout, highlight = true) }
         } else {
             phoneLive?.let { p ->
                 item { WatchActivityCard(glyphForTitle(p.title), p.title, if (p.paused) "On phone · paused" else "On phone · tap to control", onPhone, highlight = true) }

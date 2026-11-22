@@ -49,5 +49,14 @@
             android:name=".WorkoutService"
             android:exported="false"
             android:foregroundServiceType="health" />
+        <!-- Woken by the phone when a workout starts there, to connect in the background. -->
+        <service
+            android:name=".WearWakeService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
+                <data android:scheme="wear" android:host="*" android:pathPrefix="/repulse/wake" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>

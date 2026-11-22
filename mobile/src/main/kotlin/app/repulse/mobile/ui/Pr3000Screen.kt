@@ -99,6 +99,7 @@ fun Pr3000Screen(nav: Navigator) {
     var reps by rememberSaveable { mutableStateOf("") }
     var editing by remember { mutableStateOf<SetEntry?>(null) }
     var deleting by remember { mutableStateOf<SetEntry?>(null) }
+    var feedback by remember { mutableStateOf<LoggedSet?>(null) }
 
     val byId = remember(exercises) { exercises.associateBy { it.id } }
     val machine = exercises.filter { it.station != null }
@@ -161,18 +162,21 @@ fun Pr3000Screen(nav: Navigator) {
             }
             RodMath.snapshot(selection, inventory)
         } else null
+        val m = Measurement(reps = reps.toIntOrNull(), rods = rods)
+        val earlier = active?.setsFor(e.id).orEmpty().map { it.measurement }
+        val previousBest = c.insights.value?.bests?.firstOrNull { it.exerciseId == e.id }
+        val used = selection
         scope.launch {
             val session = active ?: c.controller.start("Bowflex PR3000", null, listOf(e.id))
-            val outcome = c.controller.dispatch(
-                session.id,
-                WorkoutCommand.AddSet(SetId(c.controller.newSetId()), e.id, Measurement(reps = reps.toIntOrNull(), rods = rods)),
-            )
+            val outcome = c.controller.dispatch(session.id, WorkoutCommand.AddSet(SetId(c.controller.newSetId()), e.id, m))
             val error = outcome.errorText()
             if (error != null) {
                 say(error)
             } else {
-                // No snackbar on success: it would cover Record set; the new set appears in the list.
+                // Only a new record gets a banner; otherwise the new set just appears in the list.
+                recordMessage(e, m, previousBest, earlier)?.let(::say)
                 if (settings.autoStartRest) c.controller.dispatch(session.id, WorkoutCommand.StartRest(session.restSecFor(e.id, 30)))
+                feedback = LoggedSet(e, m, if (e.kind == ExerciseKind.ROD_MACHINE) used else null)
             }
         }
     }
@@ -372,7 +376,7 @@ fun Pr3000Screen(nav: Navigator) {
                     onClick = ::record,
                     enabled = active?.status != SessionStatus.PAUSED,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-                ) { Text("Record set") }
+                ) { Text("End set" + (reps.toIntOrNull()?.let { " · $it reps" } ?: "")) }
                 if (active?.status == SessionStatus.PAUSED) Hint("Resume the workout to record sets.")
             } else {
                 OutlinedButton(onClick = { nav.go(Routes.WORKOUT) }) { Text("Open workout screen") }
@@ -398,7 +402,14 @@ fun Pr3000Screen(nav: Navigator) {
         }
     }
 
-    editing?.let { set ->
+    // After each set: how was it, and what to do next (fills in the next set's rods and reps).
+    feedback?.let { logged ->
+        SetFeedbackDialog(logged, inventory, onApply = { next ->
+            next.rods?.let(::setSelection)
+            next.reps?.let { reps = it.toString() }
+        }, onDismiss = { feedback = null })
+    }
+        editing?.let { set ->
         val e = byId[set.exerciseId]
         val s = active
         if (e != null && s != null) {

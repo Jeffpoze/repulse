@@ -176,6 +176,19 @@ fun HomeScreen(nav: Navigator) {
                     )
                 }
 
+                // Awards: your latest badges, like the Fitness app's Summary.
+                val achievements by c.achievements.collectAsStateWithLifecycle()
+                achievements?.filter { it.unlocked }?.sortedByDescending { it.earned!!.latest }?.take(6)?.takeIf { it.isNotEmpty() }?.let { recent ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Eyebrow("Awards", Modifier.weight(1f))
+                        androidx.compose.material3.TextButton(onClick = {
+                            c.progressTabRequest.value = ProgressTab.AWARDS.name
+                            nav.tab(Routes.PROGRESS)
+                        }) { Text("Show all") }
+                    }
+                    Panel { BadgeRow(recent) }
+                }
+
                 WatchSyncPanel()
 
                 // Muscle coverage.
@@ -221,7 +234,8 @@ fun HomeScreen(nav: Navigator) {
                 }
                 ActionTile("Power Rods & settings", "Inventory, presets, rest timer, units", onClick = { nav.go(Routes.EQUIPMENT) }, modifier = Modifier.fillMaxWidth())
                 ActionTile("Connect NutriJournal", "Encrypted workout and weight sync", onClick = { nav.go(Routes.NUTRIJOURNAL) }, modifier = Modifier.fillMaxWidth())
-                ActionTile("Workout backups", "Automatic local copies and restore", onClick = { nav.go(Routes.BACKUP) }, modifier = Modifier.fillMaxWidth())
+                ActionTile("Workout backups", "Local copies, Google Drive and restore", onClick = { nav.go(Routes.BACKUP) }, modifier = Modifier.fillMaxWidth())
+                ActionTile("Health Connect", "Send workouts to Samsung Health and Google Fit", onClick = { nav.go(Routes.HEALTH) }, modifier = Modifier.fillMaxWidth())
                 if (active != null) Hint("Finish the current workout to start another.")
 
                 Hint("Build ${BuildConfig.VERSION_NAME}. Coming later: Health Connect.")

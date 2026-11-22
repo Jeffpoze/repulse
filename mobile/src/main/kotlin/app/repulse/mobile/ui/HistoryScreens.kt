@@ -106,6 +106,12 @@ fun SessionDetailScreen(nav: Navigator, id: SessionId) {
             "${totals.setCount} sets · free-weight volume ${formatNumber(totals.freeWeightVolumeLb)} lb · " +
                 "bodyweight reps ${totals.bodyweightReps} · Power Rod sets ${totals.rodSets}",
         )
+        // Badges this workout earned, right under its title.
+        val achievements by c.achievements.collectAsStateWithLifecycle()
+        achievements?.let { app.repulse.core.activity.Achievements.earnedBy(it, s.id) }?.takeIf { it.isNotEmpty() }?.let { earned ->
+            Eyebrow("Earned in this workout", accent = true)
+            BadgeRow(earned)
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             StatTile(formatDuration(s.clock.accumulatedMs / 1000), null, "Active time", Modifier.weight(1f))
             StatTile(s.endedAt?.let { formatDuration(Duration.between(s.startedAt, it).seconds) } ?: "–", null, "Elapsed time", Modifier.weight(1f))

@@ -42,5 +42,7 @@ internal suspend fun AppContainer.journalWorkout(
         meters = cardio.distanceFor(s),
         outdoor = app.repulse.core.activity.OutdoorActivity.of(s),
         bowflex = s.exercises.any { byId[it.exerciseId]?.station != null },
+        bests = s.liveSets.mapNotNull { set -> byId[set.exerciseId]?.let { app.repulse.core.workout.bestOf(it, set.measurement, set.completedAt) } }
+            .groupBy { it.exerciseId.value }.mapValues { (_, list) -> list.maxOf { it.value } },
     )
 }

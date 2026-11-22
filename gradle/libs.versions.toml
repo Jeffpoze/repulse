@@ -1,5 +1,8 @@
 # Toolchain tuple — see docs/TOOLCHAIN.md for why these were chosen.
 [versions]
+guava = "31.1-android"
+healthConnect = "1.1.0"
+playServicesWearable = "19.0.0"
 osmdroid = "6.1.20"
 agp = "8.13.2"
 kotlin = "2.2.21"
@@ -20,6 +23,9 @@ androidxTestCore = "1.7.0"
 androidxTestExtJunit = "1.3.0"
 
 [libraries]
+guava = { module = "com.google.guava:guava", version.ref = "guava" }
+health-connect = { module = "androidx.health.connect:connect-client", version.ref = "healthConnect" }
+play-services-wearable = { module = "com.google.android.gms:play-services-wearable", version.ref = "playServicesWearable" }
 osmdroid-android = { module = "org.osmdroid:osmdroid-android", version.ref = "osmdroid" }
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
 kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }

@@ -26,12 +26,14 @@ import app.repulse.core.workout.UserSettings
 import app.repulse.core.workout.WorkoutController
 import app.repulse.core.workout.message
 import app.repulse.core.workout.Insights
+import app.repulse.mobile.ui.caloriesFor
 import app.repulse.mobile.ui.journalWorkout
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import java.time.Duration
@@ -123,25 +125,84 @@ class AppContainer(context: Context) {
         }
         .stateIn(scope, SharingStarted.Eagerly, null)
 
-    /** Progress journal: latest workout, weekly calories and awards, from the last ~13 months. */
+    /** Every finished workout as the journal and badges see it (with the calories NutriJournal counts). */
     @OptIn(ExperimentalCoroutinesApi::class)
-    val trainingJournal: StateFlow<app.repulse.core.activity.Journal?> = combine(history, exercises, cardio.weight) { _, list, kg -> list to kg }
+    val journalWorkouts: StateFlow<List<app.repulse.core.activity.JournalWorkout>?> = combine(history, exercises, cardio.weight) { _, list, kg -> list to kg }
         .mapLatest { (list, kg) ->
-            val now = Instant.now()
             val byId = list.associateBy { it.id }
-            val workouts = sessions.finishedSince(now.minus(Duration.ofDays(400))).map { journalWorkout(it, byId, kg) }
-            app.repulse.core.activity.Journal.compute(workouts, now, ZoneId.systemDefault())
+            sessions.finishedSince(Instant.EPOCH).map { journalWorkout(it, byId, kg) }
         }
         .stateIn(scope, SharingStarted.Eagerly, null)
 
+    /** Progress journal: latest workout, weekly calories and records. */
+    val trainingJournal: StateFlow<app.repulse.core.activity.Journal?> = journalWorkouts
+        .map { list -> list?.let { app.repulse.core.activity.Journal.compute(it, Instant.now(), ZoneId.systemDefault()) } }
+        .stateIn(scope, SharingStarted.Eagerly, null)
+
+    /** The badge catalog with what you've earned, using the same weekly goals as the Summary rings. */
+    val achievements: StateFlow<List<app.repulse.core.activity.Achievement>?> = journalWorkouts
+        .map { list ->
+            list?.let {
+                app.repulse.core.activity.Achievements.evaluate(it, ZoneId.systemDefault(), app.repulse.mobile.ui.WEEKLY_WORKOUT_GOAL, app.repulse.mobile.ui.WEEKLY_MINUTE_GOAL)
+            }
+        }
+        .stateIn(scope, SharingStarted.Eagerly, null)
+
+    /** Optional: finished workouts to Health Connect (and from there Samsung Health, Google Fit). */
+    internal val healthConnect = HealthConnectExport(appContext)
+
+    /** Sends [list] to Health Connect when it's turned on; returns how many were written. */
+    suspend fun sendToHealthConnect(list: List<WorkoutSession>): Int {
+        val weight = cardio.weight.value
+        return healthConnect.export(list) { s ->
+            val hr = heartRates.observeSamples(s.id).first().map { Instant.ofEpochMilli(it.epochMs) to it.bpm }
+            val kcal = caloriesFor(s, weight)
+            HealthConnectExport.Details(
+                activeKcal = kcal?.active,
+                meters = cardio.distanceFor(s),
+                heartRate = hr,
+                route = routes.points(s.id),
+                fromWatch = kcal?.measured == true || hr.isNotEmpty(),
+            )
+        }
+    }
+
+    /** Badges a just-finished workout earned (here or synced from the watch), for the celebration. */
+    val celebration = kotlinx.coroutines.flow.MutableStateFlow<List<app.repulse.core.activity.Achievement>>(emptyList())
+
+    /** Lets other screens open a Progress tab (e.g. Summary's "Show all" opens Achievements). */
+    val progressTabRequest = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+
     init {
         scope.launch { Seeder.ensureSeeded(database) }
+        // Celebrate badges earned by a workout that wasn't there before (not on the first load).
+        scope.launch {
+            var known: Set<app.repulse.core.model.SessionId>? = null
+            achievements.collect { list ->
+                val workouts = journalWorkouts.value ?: return@collect
+                if (list == null) return@collect
+                val ids = workouts.map { it.id }.toSet()
+                val previous = known
+                known = ids
+                if (previous == null) return@collect
+                val added = workouts.filter { it.id !in previous }
+                // New finished workouts (here or from the watch) go to Health Connect when it's on.
+                if (added.isNotEmpty()) launch { sendToHealthConnect(added.mapNotNull { sessions.session(it.id) }) }
+                val fresh = added.maxByOrNull { it.startedAt } ?: return@collect
+                val earned = app.repulse.core.activity.Achievements.earnedBy(list, fresh.id)
+                if (earned.isNotEmpty()) celebration.value = earned
+            }
+        }
         // The watch uses the same body weight for its calorie numbers.
         scope.launch { cardio.weight.collect { syncStore.shareBodyWeight(it) } }
         // Stay reachable by the watch while a workout is open, even with the screen off.
         scope.launch {
             active.map { s -> s?.takeIf { it.isOpen }?.title }.distinctUntilChanged()
-                .collect { WorkoutSyncService.update(appContext, it) }
+                .collect { title ->
+                    WorkoutSyncService.update(appContext, title)
+                    // Have the watch connect and follow along, even if REPULSE isn't open on it.
+                    if (title != null) launch(Dispatchers.IO) { app.repulse.core.lansync.WearLink.wakeWatch(appContext, title) }
+                }
         }
         scope.launch {
             sessions.observeHistory().collect {

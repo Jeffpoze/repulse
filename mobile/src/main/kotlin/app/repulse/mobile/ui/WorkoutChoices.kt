@@ -29,6 +29,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
@@ -48,11 +51,6 @@ import kotlinx.coroutines.launch
 
 /** What the countdown will start once it finishes. */
 private data class PendingStart(val title: String, val glyph: Glyph, val run: suspend () -> Unit)
-
-private val SET_CHOICES = listOf(1, 2, 3, 4, 5, 6)
-private val REP_CHOICES = listOf(5, 8, 10, 12, 15, 20, 25, 30)
-private val REST_CHOICES = listOf(15, 30, 45, 60, 90)
-private fun <T> List<T>.after(v: T) = this[(indexOf(v) + 1) % size]
 
 @Composable
 internal fun WorkoutChoices(nav: Navigator) {
@@ -214,19 +212,49 @@ private fun StrengthCard(
     var sets by rememberSaveable(title) { mutableStateOf(3) }
     var reps by rememberSaveable(title) { mutableStateOf(10) }
     var rest by rememberSaveable(title) { mutableStateOf(30) }
-    ActivityCard(glyph, title, "$sets × $reps reps · ${rest}s rest", onPlay = {
+    ActivityCard(glyph, title, "$sets × $reps reps · ${formatRest(rest)} rest", onPlay = {
         start(title, glyph) {
             c.controller.startWith(title, null, listOf(SessionExercise(exercise, targetSets = sets, targetReps = reps, restSec = rest)))
             nav.replace(Routes.WORKOUT)
         }
     }, playEnabled = idle, live = live) {
+        // Reps, sets and rest each adjust with − and + before pressing play.
+        CardStepper("$reps", "reps per set", "reps", { reps = (reps - 1).coerceAtLeast(1) }, { reps = (reps + 1).coerceAtMost(app.repulse.core.model.Limits.MAX_REPS) })
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OptionTile("$sets", true, { sets = SET_CHOICES.after(sets) }, Modifier.weight(1f), "sets")
-            OptionTile("$reps", true, { reps = REP_CHOICES.after(reps) }, Modifier.weight(1f), "reps")
-            OptionTile("${rest}s", true, { rest = REST_CHOICES.after(rest) }, Modifier.weight(1f), "rest")
+            CardStepper("$sets", "sets", "sets", { sets = (sets - 1).coerceAtLeast(1) }, { sets = (sets + 1).coerceAtMost(app.repulse.core.model.Targets.MAX_SETS) }, Modifier.weight(1f), compact = true)
+            CardStepper(formatRest(rest), "rest", "rest", { rest = (rest - 15).coerceAtLeast(15) }, { rest = (rest + 15).coerceAtMost(300) }, Modifier.weight(1f), compact = true)
         }
     }
 }
+
+/** "−  10 reps per set  +" on a strength card: big targets for a quick change before pressing play. */
+@Composable
+private fun CardStepper(
+    value: String,
+    label: String,
+    what: String,
+    onMinus: () -> Unit,
+    onPlus: () -> Unit,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val button = if (compact) 40.dp else 52.dp
+    Row(
+        modifier.fillMaxWidth().heightIn(min = 64.dp).clip(RoundedCornerShape(20.dp)).background(scheme.primaryContainer).padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CircleButton(Glyph.MINUS, "Less $what", onMinus, size = button, tint = scheme.primary)
+        Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(value, style = NumberStyle.copy(fontSize = if (compact) 22.sp else 28.sp), color = scheme.primary, maxLines = 1)
+            Text(label, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, maxLines = 1)
+        }
+        CircleButton(Glyph.PLUS, "More $what", onPlus, size = button, tint = scheme.primary)
+    }
+}
+
+/** 30 → "30s", 90 → "1:30". */
+private fun formatRest(sec: Int): String = if (sec < 60) "${sec}s" else "${sec / 60}:${"%02d".format(sec % 60)}"
 
 /** Which Workout-tab card a running session belongs to. */
 private fun cardKind(s: app.repulse.core.model.WorkoutSession): String = when (OutdoorActivity.of(s)) {
