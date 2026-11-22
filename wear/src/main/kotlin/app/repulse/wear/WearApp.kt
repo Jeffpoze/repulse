@@ -98,6 +98,7 @@ private object Dest {
     const val HISTORY = "history"
     const val SYNC = "sync"
     const val START = "start/{kind}"
+    const val PHONE = "phone"
     fun start(kind: WatchStart) = "start/${kind.route}"
 }
 
@@ -156,6 +157,7 @@ fun WearApp() {
                 onEnablePhoneHeartRate = askForHeartRate,
                 onSync = { nav.navigate(Dest.SYNC) },
                 onStart = { kind -> nav.navigate(Dest.start(kind)) },
+                onPhone = { nav.navigate(Dest.PHONE) },
             )
         }
         composable(Dest.START) { entry ->
@@ -181,6 +183,7 @@ fun WearApp() {
         composable(Dest.FINISH) { FinishScreen(onDone = { nav.popBackStack(Dest.HOME, inclusive = false) }, onCancel = { nav.popBackStack() }) }
         composable(Dest.HISTORY) { HistoryScreen() }
         composable(Dest.SYNC) { SyncScreen() }
+        composable(Dest.PHONE) { PhoneWorkoutScreen(onClose = { nav.popBackStack() }) }
     }
 }
 
@@ -200,7 +203,8 @@ private fun ticker(periodMs: Long): Long {
 }
 
 @Composable
-private fun HomeScreen(onWorkout: () -> Unit, onHistory: () -> Unit, onSync: () -> Unit, onEnablePhoneHeartRate: () -> Unit, onStart: (WatchStart) -> Unit) {
+private fun HomeScreen(onWorkout: () -> Unit, onHistory: () -> Unit, onSync: () -> Unit, onEnablePhoneHeartRate: () -> Unit, onStart: (WatchStart) -> Unit, onPhone: () -> Unit) {
+    val phoneLive by LocalWear.current.sync.phoneLive.collectAsStateWithLifecycle()
     val syncStatus by LocalWear.current.sync.status.collectAsStateWithLifecycle()
     val c = LocalWear.current
     val scope = rememberCoroutineScope()
@@ -220,14 +224,20 @@ private fun HomeScreen(onWorkout: () -> Unit, onHistory: () -> Unit, onSync: () 
         if (s != null) {
             item { WatchActivityCard(Glyph.WORKOUT, s.title, "Resume workout", onWorkout, highlight = true) }
         } else {
+            phoneLive?.let { p ->
+                item { WatchActivityCard(glyphForTitle(p.title), p.title, if (p.paused) "On phone · paused" else "On phone · tap to control", onPhone, highlight = true) }
+            }
             for (kind in WatchStart.entries) {
                 item { WatchActivityCard(kind.glyph, kind.title, kind.subtitle, { onStart(kind) }) }
             }
         }
-        item { Chip(onClick = onHistory, modifier = Modifier.fillMaxWidth(), colors = ChipDefaults.secondaryChipColors(), label = { Text("History") }) }
+        item { WatchRow("History", "Past workouts", onHistory) }
         item {
-            Chip(onClick = { if (enabled) prompts.disable() else detectPermission.launch(WalkPrompts.permissions()) },
-                modifier = Modifier.fillMaxWidth(), label = { Text(if (enabled) "Walk reminders on" else "Enable walk reminders") })
+            WatchRow(
+                "Walk reminders", if (enabled) "On · tap to turn off" else "Off · tap to turn on",
+                { if (enabled) prompts.disable() else detectPermission.launch(WalkPrompts.permissions()) },
+                accent = enabled,
+            )
         }
         promptStatus?.let { item { Text(it, textAlign = TextAlign.Center) } }
         syncChip(syncStatus, onSync)

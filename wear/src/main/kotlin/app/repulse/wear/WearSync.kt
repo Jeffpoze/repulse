@@ -38,10 +38,7 @@ internal fun ScalingLazyListScope.syncChip(status: SyncStatus, onClick: () -> Un
             is SyncStatus.Paired -> status.peerName to ((if (status.connected) "Connected · " else "") + syncAgo(status.lastSyncMs))
             is SyncStatus.Failed -> "Phone sync" to "Tap to retry"
         }
-        Chip(
-            onClick = onClick, modifier = Modifier.fillMaxWidth(), colors = ChipDefaults.secondaryChipColors(),
-            label = { Text(label, maxLines = 1) }, secondaryLabel = { Text(secondary, maxLines = 2) },
-        )
+        WatchRow(label, secondary, onClick, accent = status is SyncStatus.Paired && status.connected)
     }
 }
 

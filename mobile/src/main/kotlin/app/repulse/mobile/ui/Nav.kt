@@ -23,6 +23,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -81,7 +84,9 @@ fun RepulseNav() {
     BackHandler(enabled = stack.size > 1) { nav.back() }
     val route = stack.last()
 
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    // Surface sets the default text colour for every screen (otherwise plain Text falls back to black).
+    androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
+    Box(Modifier.fillMaxSize()) {
         AnimatedContent(
             targetState = stack,
             contentKey = { it.last() },
@@ -119,6 +124,14 @@ fun RepulseNav() {
         ) {
             FloatingTabBar(route, nav)
         }
+
+        // Black strip behind the status bar so scrolled content never runs under the clock.
+        Box(
+            Modifier.align(Alignment.TopCenter).fillMaxWidth()
+                .windowInsetsTopHeight(WindowInsets.statusBars)
+                .background(MaterialTheme.colorScheme.background),
+        )
+    }
     }
 }
 
@@ -139,14 +152,20 @@ private fun tabFor(route: String): Tab? = when {
 private fun FloatingTabBar(route: String, nav: Navigator) {
     val scheme = MaterialTheme.colorScheme
     val current = tabFor(route)
-    Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
+    // A fade from transparent to black under the bar, so content slides away cleanly behind it.
+    Box(
+        Modifier.fillMaxWidth()
+            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(scheme.background.copy(alpha = 0f), scheme.background, scheme.background)))
+            .navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
         Row(
             Modifier
                 .widthIn(max = 520.dp)
                 .fillMaxWidth()
                 .shadow(20.dp, RoundedCornerShape(36.dp))
                 .clip(RoundedCornerShape(36.dp))
-                .background(scheme.surfaceContainerHigh.copy(alpha = .96f))
+                .background(scheme.surfaceContainerHigh)
                 .padding(6.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {

@@ -22,6 +22,7 @@ import app.repulse.core.model.WorkoutSession
 import app.repulse.core.workout.HistoryRow
 import app.repulse.core.workout.UserSettings
 import app.repulse.core.workout.WorkoutController
+import app.repulse.core.workout.message
 import app.repulse.core.workout.Insights
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
@@ -56,7 +57,20 @@ class AppContainer(context: Context) {
     val sync by lazy {
         PhoneSyncServer(
             appContext, syncStore, scope,
-            liveWorkout = { active.value?.takeIf { it.status == app.repulse.core.model.SessionStatus.ACTIVE }?.id?.value },
+            // Shared while running or paused, so the watch can still resume or end it.
+            liveWorkout = { active.value?.takeIf { it.isOpen }?.id?.value },
+            liveTitle = { active.value?.takeIf { it.isOpen }?.title },
+            livePaused = { active.value?.status == app.repulse.core.model.SessionStatus.PAUSED },
+            onControl = { id, action ->
+                val s = active.value
+                if (s == null || s.id.value != id) "That workout isn't running on the phone"
+                else when (action) {
+                    app.repulse.core.sync.ControlWorkout.PAUSE -> controller.dispatch(s.id, app.repulse.core.workout.WorkoutCommand.Pause).rejection()
+                    app.repulse.core.sync.ControlWorkout.RESUME -> controller.dispatch(s.id, app.repulse.core.workout.WorkoutCommand.Resume).rejection()
+                    app.repulse.core.sync.ControlWorkout.FINISH -> { cardio.finish(s); null }
+                    else -> "Unknown command"
+                }
+            },
             onLiveHeartRate = { point ->
                 val session = active.value
                 val now = System.currentTimeMillis()
@@ -115,3 +129,6 @@ class RepulseApplication : Application(), CardioHost {
         container = AppContainer(this)
     }
 }
+
+private fun app.repulse.core.workout.Outcome.rejection(): String? =
+    (this as? app.repulse.core.workout.Outcome.Rejected)?.error?.message()

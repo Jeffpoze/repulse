@@ -141,7 +141,7 @@ fun OptionTile(label: String, selected: Boolean, onClick: () -> Unit, modifier: 
         verticalArrangement = Arrangement.Center,
     ) {
         Text(label, style = MaterialTheme.typography.titleSmall, color = fg, maxLines = 1)
-        detail?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant, maxLines = 1) }
+        detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, maxLines = 1) }
     }
 }
 

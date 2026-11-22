@@ -46,7 +46,15 @@ class PhoneSyncServer(
     private val onMerged: () -> Unit = {},
     private val liveWorkout: () -> String? = { null },
     private val onLiveHeartRate: suspend (app.repulse.core.sync.HeartRateDto) -> Unit = {},
+    /** Title and paused state of the phone's live workout (shown on the watch). */
+    private val liveTitle: () -> String? = { null },
+    private val livePaused: () -> Boolean = { false },
+    /** Applies a watch command to the phone's workout; returns an error message or null. The phone stays in charge. */
+    private val onControl: suspend (sessionId: String, action: String) -> String? = { _, _ -> "Not supported" },
 ) {
+    private fun liveSnapshot(base: Snapshot = Snapshot(emptyList(), liveOnly = true)) =
+        base.copy(liveWorkout = liveWorkout(), liveTitle = liveTitle(), livePaused = livePaused())
+
     private val _status = MutableStateFlow<SyncStatus>(SyncStatus.NotPaired)
     val status: StateFlow<SyncStatus> = _status
 
@@ -200,11 +208,11 @@ class PhoneSyncServer(
                         onLiveHeartRate(point)
                     }
                     if (msg.liveOnly) {
-                        channel.send(Snapshot(emptyList(), liveOnly = true, liveWorkout = liveWorkout()))
+                        channel.send(liveSnapshot())
                         continue
                     }
                     val result = store.apply(msg, acceptTemplates = false)
-                    val mine = store.exportSessions().copy(templates = store.exportTemplates(), liveWorkout = liveWorkout())
+                    val mine = liveSnapshot(store.exportSessions().copy(templates = store.exportTemplates()))
                     channel.send(mine)
                     channel.send(Ack(result.sessions, result.setRevisions))
                     store.setLastSync(System.currentTimeMillis())
@@ -212,6 +220,12 @@ class PhoneSyncServer(
                     refreshStatus()
                 }
                 is StartResult -> waitingStarts.remove(msg.requestId)?.complete(msg)
+                is app.repulse.core.sync.ControlWorkout -> {
+                    val error = runCatching { onControl(msg.sessionId, msg.action) }.getOrElse { "Couldn't apply that on the phone" }
+                    channel.send(app.repulse.core.sync.ControlResult(msg.requestId, error == null, error))
+                    // Send the new state straight away so the watch updates without waiting.
+                    channel.send(liveSnapshot())
+                }
                 is Ack, Ping -> Unit
                 else -> Unit
             }

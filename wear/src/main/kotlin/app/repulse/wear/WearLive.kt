@@ -201,8 +201,8 @@ private fun MainPage(
             }
             return@Box
         }
-        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
-            Spacer(Modifier.height(14.dp))
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Spacer(Modifier.height(4.dp))
             Text(
                 e?.name ?: "Choose exercise",
                 fontSize = 15.sp, fontWeight = FontWeight.Bold, color = WearPalette.Mint, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -219,7 +219,7 @@ private fun MainPage(
                         Text("REST · tap to skip", fontSize = 10.sp, color = WearPalette.Muted,
                             modifier = Modifier.watchPressable { scope.launch { c.controller.dispatch(s.id, WorkoutCommand.CancelRest) } })
                     } else if (e?.kind?.usesReps == true) {
-                        Text("${reps.value}", style = WatchNumber.copy(fontSize = 58.sp), modifier = Modifier.semantics { contentDescription = "${reps.value} reps, turn the bezel to change" })
+                        Text("${reps.value}", style = WatchNumber.copy(fontSize = 50.sp, lineHeight = 52.sp), modifier = Modifier.semantics { contentDescription = "${reps.value} reps, turn the bezel to change" })
                         Text(flash ?: "REPS", fontSize = 10.sp, color = if (flash != null) WearPalette.Lime else WearPalette.Muted)
                     } else if (e != null) {
                         Text("Log on phone", fontSize = 14.sp, color = WearPalette.Muted)
@@ -261,13 +261,15 @@ private fun MainPage(
                     modifier = Modifier.watchPressable(onClick = onRods).padding(2.dp),
                 )
             }
-            Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(Modifier.fillMaxWidth().padding(start = 30.dp, end = 30.dp, top = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         GlyphIcon(Glyph.HEART, if (bpm != null) WearPalette.Coral else WearPalette.Muted, 13.dp)
                         Text(" ${bpm ?: "—"}", style = WatchNumber.copy(fontSize = 15.sp))
                     }
-                    Text(elapsed, style = WatchNumber.copy(fontSize = 13.sp, color = if (paused) WearPalette.Muted else WearPalette.Lime))
+                    val weightKg by c.cardio.weight.collectAsStateWithLifecycle()
+                    val kcal = app.repulse.core.activity.strengthCalories(weightKg, ActiveTime.elapsedMs(s.clock, c.clock) / 1000)
+                    Text(elapsed + (kcal?.let { " · ${it.active} cal" } ?: ""), style = WatchNumber.copy(fontSize = 13.sp, color = if (paused) WearPalette.Muted else WearPalette.Lime))
                 }
                 if (e?.kind?.usesReps == true) {
                     RoundGlyphButton(Glyph.CHECK, "Log ${reps.value} reps", {
@@ -279,7 +281,7 @@ private fun MainPage(
                             delay(1_500)
                             flash = null
                         }
-                    }, size = 48.dp, primary = true, enabled = !paused)
+                    }, size = 44.dp, primary = true, enabled = !paused)
                 }
             }
         }
@@ -313,6 +315,86 @@ private fun ControlsPage(s: WorkoutSession, onExercises: () -> Unit, onFinish: (
             if (hr == HrStatus.NeedsPermission) {
                 Text("♥ Enable heart rate", fontSize = 12.sp, color = WearPalette.Mint, modifier = Modifier.watchPressable(onClick = onEnableHeartRate).padding(4.dp))
             }
+        }
+    }
+}
+
+internal fun glyphForTitle(title: String): Glyph = when {
+    title.contains("walk", true) -> Glyph.WALK
+    title.contains("run", true) -> Glyph.RUN
+    title.contains("cycl", true) -> Glyph.CYCLE
+    title.contains("wall", true) -> Glyph.WALL_PUSH_UP
+    title.contains("push", true) -> Glyph.PUSH_UP
+    title.contains("bowflex", true) || title.contains("pr3000", true) -> Glyph.MACHINE
+    else -> Glyph.WORKOUT
+}
+
+/**
+ * Controls for a workout running on the phone. The phone stays in charge; the watch shows its
+ * heart rate and sends Pause, Resume or End, then shows what the phone answered.
+ */
+@Composable
+internal fun PhoneWorkoutScreen(onClose: () -> Unit) {
+    val c = LocalWear.current
+    val scope = rememberCoroutineScope()
+    val live by c.sync.phoneLive.collectAsStateWithLifecycle()
+    val last by c.heartRate.last.collectAsStateWithLifecycle()
+    var now by remember { mutableStateOf(Instant.now()) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var confirmEnd by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { while (true) { delay(1_000); now = Instant.now() } }
+    val p = live
+    LaunchedEffect(p == null) { if (p == null && message == "Ended on phone") { delay(1_200); onClose() } }
+
+    fun send(action: String, done: String) {
+        if (busy) return
+        busy = true
+        scope.launch {
+            val error = c.sync.controlPhone(action)
+            message = error ?: done
+            busy = false
+        }
+    }
+
+    Box(Modifier.fillMaxSize().radialGlow(), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (p == null) {
+                Text(message ?: "No workout on the phone", fontSize = 14.sp, color = Color.White, textAlign = TextAlign.Center)
+                RoundGlyphButton(Glyph.BACK, "Back", onClose)
+                return@Column
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                GlyphIcon(glyphForTitle(p.title), WearPalette.Mint, 18.dp)
+                Text(" ON PHONE", fontSize = 11.sp, color = WearPalette.Muted)
+            }
+            Text(p.title, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
+            val bpm = HeartRate.current(last, now)
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text("${bpm ?: "—"}", style = WatchNumber.copy(fontSize = 40.sp))
+                GlyphIcon(Glyph.HEART, if (bpm != null) WearPalette.Coral else WearPalette.Muted, 16.dp, Modifier.padding(start = 4.dp, bottom = 8.dp))
+            }
+            Text(if (p.paused) "Paused" else "In progress", fontSize = 11.sp, color = if (p.paused) WearPalette.Lime else WearPalette.Muted)
+            if (confirmEnd) {
+                Text("End on phone?", fontSize = 12.sp, color = Color.White)
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    RoundAction(Glyph.CHECK, "End", { confirmEnd = false; send(app.repulse.core.sync.ControlWorkout.FINISH, "Ended on phone") }, WearPalette.Coral, WearPalette.Coral.copy(alpha = .18f))
+                    RoundAction(Glyph.CLOSE, "Keep", { confirmEnd = false }, Color.White, WearPalette.CardHigh)
+                }
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    RoundAction(Glyph.CLOSE, "End", { confirmEnd = true }, WearPalette.Coral, WearPalette.Coral.copy(alpha = .18f))
+                    RoundAction(
+                        if (p.paused) Glyph.PLAY else Glyph.PAUSE, if (p.paused) "Resume" else "Pause",
+                        {
+                            if (p.paused) send(app.repulse.core.sync.ControlWorkout.RESUME, "Resumed")
+                            else send(app.repulse.core.sync.ControlWorkout.PAUSE, "Paused")
+                        },
+                        WearPalette.Lime, WearPalette.Lime.copy(alpha = .18f),
+                    )
+                }
+            }
+            message?.let { Text(it, fontSize = 11.sp, color = WearPalette.Mint, textAlign = TextAlign.Center) }
         }
     }
 }

@@ -217,3 +217,18 @@ internal fun WatchCountdown(title: String, glyph: Glyph, onDone: () -> Unit) {
         }
     }
 }
+
+/** Quiet secondary row (History, settings) that matches the activity cards. */
+@Composable
+internal fun WatchRow(title: String, subtitle: String? = null, onClick: () -> Unit, accent: Boolean = false) {
+    Column(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp))
+            .background(WearPalette.Card)
+            .watchPressable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (accent) WearPalette.Mint else Color.White, maxLines = 1)
+        subtitle?.let { Text(it, fontSize = 11.sp, color = WearPalette.Muted, maxLines = 2) }
+    }
+}

@@ -304,8 +304,10 @@ fun RecentWorkoutRow(row: app.repulse.core.workout.HistoryRow, onClick: () -> Un
         Column(Modifier.weight(1f)) {
             Text(row.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.Bottom) {
-                Text("${row.setCount}", style = NumberStyle.copy(fontSize = 28.sp), color = scheme.primary)
-                Text(" SETS", style = NumberStyle.copy(fontSize = 14.sp), color = scheme.primary, modifier = Modifier.padding(bottom = 4.dp))
+                val minutes = row.endedAt?.let { java.time.Duration.between(row.startedAt, it).toMinutes() }
+                val showTime = row.setCount == 0 && minutes != null
+                Text(if (showTime) "$minutes" else "${row.setCount}", style = NumberStyle.copy(fontSize = 28.sp), color = scheme.primary)
+                Text(if (showTime) " MIN" else " SETS", style = NumberStyle.copy(fontSize = 14.sp), color = scheme.primary, modifier = Modifier.padding(bottom = 4.dp))
                 Spacer(Modifier.weight(1f))
                 Text(
                     row.startedAt.atZone(java.time.ZoneId.systemDefault()).toLocalDate().format(java.time.format.DateTimeFormatter.ofPattern("EEE d MMM")),

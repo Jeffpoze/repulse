@@ -61,6 +61,32 @@ class WatchSyncClient(
     private val _phoneWorkout = MutableStateFlow<String?>(null)
     val phoneWorkout: StateFlow<String?> = _phoneWorkout
 
+    /** The phone's live workout as the watch should show it, or null. */
+    data class PhoneLive(val sessionId: String, val title: String, val paused: Boolean)
+    private val _phoneLive = MutableStateFlow<PhoneLive?>(null)
+    val phoneLive: StateFlow<PhoneLive?> = _phoneLive
+
+    @Volatile private var liveChannel: SecureChannel? = null
+    private val waitingControls = java.util.concurrent.ConcurrentHashMap<String, CompletableDeferred<app.repulse.core.sync.ControlResult>>()
+
+    /** Pause, resume or end the phone's workout. Returns why not, or null when the phone did it. */
+    suspend fun controlPhone(action: String): String? {
+        val live = _phoneLive.value ?: return "No workout is running on the phone"
+        val channel = liveChannel ?: return "Not connected to the phone"
+        val id = java.util.UUID.randomUUID().toString()
+        val waiter = CompletableDeferred<app.repulse.core.sync.ControlResult>()
+        waitingControls[id] = waiter
+        return try {
+            kotlinx.coroutines.withContext(Dispatchers.IO) { channel.send(app.repulse.core.sync.ControlWorkout(id, live.sessionId, action)) }
+            val result = withTimeoutOrNull(8_000) { waiter.await() } ?: return "The phone didn't answer"
+            if (result.ok) null else result.reason ?: "The phone couldn't do that"
+        } catch (e: Exception) {
+            "Lost connection to the phone"
+        } finally {
+            waitingControls.remove(id)
+        }
+    }
+
     private var loop: Job? = null
     private val trigger = Channel<Unit>(Channel.CONFLATED)
     private var localConfirm = CompletableDeferred<Boolean>()
@@ -139,6 +165,7 @@ class WatchSyncClient(
                 when (val msg = runInterruptible { channel.receive() }) {
                     is Snapshot -> {
                         _phoneWorkout.value = msg.liveWorkout
+                        _phoneLive.value = msg.liveWorkout?.let { PhoneLive(it, msg.liveTitle ?: "Phone workout", msg.livePaused) }
                         if (msg.liveOnly) continue
                         val result = store.apply(msg, acceptTemplates = true)
                         channel.send(Ack(result.sessions, result.setRevisions))
@@ -151,11 +178,13 @@ class WatchSyncClient(
                         if (error == null) _remoteStarts.tryEmit(msg.routineId)
                         trigger.trySend(Unit)
                     }
+                    is app.repulse.core.sync.ControlResult -> waitingControls.remove(msg.requestId)?.complete(msg)
                     is Ack, Ping -> Unit
                     else -> Unit
                 }
             }
         }
+        liveChannel = channel
         try {
             var lastFullSync = 0L
             var forceFullSync = true
@@ -174,7 +203,9 @@ class WatchSyncClient(
                 } ?: false
             }
         } finally {
+            if (liveChannel === channel) liveChannel = null
             _phoneWorkout.value = null
+            _phoneLive.value = null
             // Closing the socket is what unblocks the reader thread.
             runCatching { socket.close() }
             reader.cancel()

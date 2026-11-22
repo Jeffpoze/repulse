@@ -217,6 +217,38 @@ private fun StrengthLive(
         BigMetric(s.liveSets.size.toString(), null, "Sets", Modifier.weight(1f), size = 72)
         BigMetric(s.liveSets.sumOf { it.measurement.reps ?: 0 }.toString(), null, "Total reps", Modifier.weight(1f), size = 72)
     }
+    // Calories (estimate) and heart rate from the watch.
+    val weight by c.cardio.weight.collectAsStateWithLifecycle()
+    val liveHr by c.lastPhoneHeartRate.collectAsStateWithLifecycle()
+    rememberTicker(1000)
+    val kcal = app.repulse.core.activity.strengthCalories(weight, ActiveTime.elapsedMs(s.clock, c.clock) / 1000)
+    val bpm = app.repulse.core.model.HeartRate.current(liveHr?.takeIf { it.first == s.id.value }?.second, java.time.Instant.now())
+    var editWeight by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        BigMetric(kcal?.active?.toString() ?: "—", "cal", "Active calories", Modifier.weight(1f), size = 48)
+        BigMetric(bpm?.toString() ?: "—", "bpm", if (bpm != null) "Heart rate" else "Heart rate · open REPULSE on the watch", Modifier.weight(1f), valueColor = if (bpm != null) scheme.error else scheme.onSurface, size = 48)
+    }
+    if (weight == null) {
+        androidx.compose.material3.TextButton(onClick = { editWeight = true }) { Text("Set your weight to estimate calories") }
+    }
+    if (editWeight) {
+        var draft by remember { mutableStateOf("") }
+        val kg = draft.replace(',', '.').toDoubleOrNull()
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { editWeight = false },
+            title = { Text("Your weight") },
+            text = {
+                androidx.compose.material3.OutlinedTextField(
+                    value = draft, onValueChange = { draft = it }, label = { Text("Weight in kg") }, singleLine = true,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal),
+                )
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(enabled = kg != null && kg in 25.0..350.0, onClick = { c.cardio.setWeight(kg); editWeight = false }) { Text("Save") }
+            },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { editWeight = false }) { Text("Cancel") } },
+        )
+    }
 
     if (e == null || se == null) {
         Text("Add an exercise to start logging.", style = MaterialTheme.typography.bodyLarge, color = scheme.onSurfaceVariant)

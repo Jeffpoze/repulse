@@ -69,6 +69,9 @@ data class Snapshot(
     val liveOnly: Boolean = false,
     val liveWorkout: String? = null,
     val liveHeartRate: HeartRateDto? = null,
+    /** Title and paused state of the phone's live workout, so the watch can show and control it. */
+    val liveTitle: String? = null,
+    val livePaused: Boolean = false,
 ) : SyncMessage
 
 /** Sent after a snapshot has been applied and committed. */
@@ -184,3 +187,18 @@ data class RodDto(val id: String, val side: String, val nominalLb: Int, val posi
 
 @Serializable
 data class PresetDto(val id: String, val name: String, val leftLb: String, val rightLb: String)
+
+/** Watch asks the phone to pause, resume or finish the phone's live workout. The phone decides. */
+@Serializable
+@SerialName("control")
+data class ControlWorkout(val requestId: String, val sessionId: String, val action: String) : SyncMessage {
+    companion object {
+        const val PAUSE = "pause"
+        const val RESUME = "resume"
+        const val FINISH = "finish"
+    }
+}
+
+@Serializable
+@SerialName("control_result")
+data class ControlResult(val requestId: String, val ok: Boolean, val reason: String? = null) : SyncMessage
