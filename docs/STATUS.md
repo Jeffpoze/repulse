@@ -1,6 +1,14 @@
-# REPULSE v0.3.0 status
+# REPULSE status
 
-## New in v0.3.0
+## Latest additions
+
+| Item | State |
+|---|---|
+| End set early with the reps you did; Easy / Normal / Hard after each set with a next-set suggestion (reps, weight, hold time or PR3000 rods) | Implemented. Phone checked on an emulator; the watch rating screen is not yet checked on a watch. |
+| Reps − / + on the Push-ups and wall push-ups cards | Implemented. Checked on an emulator. |
+| "New best!" banner, 30 badges (grid, detail, per workout, Summary row), celebration on new badges, Progress calendar | Implemented. Checked on an emulator. |
+
+## Earlier additions
 
 | Item | State |
 |---|---|
