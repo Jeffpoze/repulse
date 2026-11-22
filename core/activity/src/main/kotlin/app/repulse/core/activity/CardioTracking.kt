@@ -10,9 +10,14 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.os.Build
 import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
@@ -61,7 +66,7 @@ data class ShareLocation(val sessionId: SessionId, val latitude: Double, val lon
 
 const val REMOTE_OUTDOOR_WALK = "repulse.remote.outdoor_walk"
 
-data class CardioReading(val sessionId: SessionId, val meters: Double, val hasFix: Boolean)
+data class CardioReading(val sessionId: SessionId, val meters: Double, val hasFix: Boolean, val steps: Long?)
 data class CalorieEstimate(val active: Int, val total: Int)
 
 fun walkingCalories(weightKg: Double?, activeSeconds: Long, meters: Double): CalorieEstimate? {
@@ -102,9 +107,19 @@ class CardioTracking(
         preferences.getString("meters", null)?.toDoubleOrNull() ?: 0.0
     } else 0.0
 
+    fun steps(id: SessionId): Long? = if (preferences.getString("steps_workout", null) == id.value) {
+        preferences.getLong("steps", 0)
+    } else null
+
+    internal fun addSteps(id: SessionId, increment: Long) {
+        val count = (steps(id) ?: 0) + increment
+        preferences.edit().putString("steps_workout", id.value).putLong("steps", count).apply()
+        _reading.value = CardioReading(id, meters(id), _reading.value?.takeIf { it.sessionId == id }?.hasFix == true, count)
+    }
+
     internal fun publish(id: SessionId, meters: Double, fix: Boolean) {
         preferences.edit().putString("workout", id.value).putString("meters", meters.toString()).apply()
-        _reading.value = CardioReading(id, meters, fix)
+        _reading.value = CardioReading(id, meters, fix, steps(id))
     }
 
     internal fun updateShareLocation(id: SessionId, location: Location) {
@@ -116,7 +131,8 @@ class CardioTracking(
     }
 
     fun ensureRunning() {
-        if (OutdoorActivity.of(active.value) == null || !hasPreciseLocation(context)) return
+        val kind = OutdoorActivity.of(active.value) ?: return
+        if (!hasPreciseLocation(context) && !(kind == OutdoorActivity.WALK && canCountSteps(context))) return
         runCatching { ContextCompat.startForegroundService(context, Intent(context, CardioService::class.java)) }
     }
 
@@ -129,7 +145,10 @@ class CardioTracking(
         val seconds = (ActiveTime.elapsedMs(session.clock, clock) / 1000).coerceIn(1, 86_400)
         val meters = meters(session.id)
         val estimate = if (activity == OutdoorActivity.WALK) walkingCalories(weight.value, seconds, meters) else null
-        val note = estimate?.let { "Estimated calories: ${it.active} active · ${it.total} total (walking pace and body weight)." }
+        val note = listOfNotNull(
+            if (activity == OutdoorActivity.WALK) steps(session.id)?.let { "Steps: $it (recording device)." } else null,
+            estimate?.let { "Estimated calories: ${it.active} active · ${it.total} total (walking pace and body weight)." },
+        ).joinToString("\n").ifBlank { null }
         controller.finishTracked(
             session.id, activity.exerciseId,
             Measurement(durationSec = seconds.toInt(), distance = meters.takeIf { it > 0 }?.let { Distance(it, DistanceUnit.METERS) }),
@@ -138,6 +157,9 @@ class CardioTracking(
     }
 
     companion object {
+        fun canCountSteps(context: Context): Boolean =
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_GRANTED
+
         fun hasPreciseLocation(context: Context): Boolean =
             ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
     }
@@ -149,6 +171,28 @@ class CardioService : Service() {
     private val locations get() = getSystemService(LocationManager::class.java)
     private var previous: Location? = null
     private var observing = false
+    private var foregroundHasGps = false
+    private val sensors get() = getSystemService(SensorManager::class.java)
+    private var countingSteps = false
+    private var stepBaseline: Long? = null
+    private val stepListener = object : SensorEventListener {
+        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+
+        override fun onSensorChanged(event: SensorEvent) {
+            val (id, type) = current ?: return
+            val session = tracking.active.value ?: return
+            if (session.id != id || session.status != SessionStatus.ACTIVE || type != OutdoorActivity.WALK) return
+            if (event.sensor.type == Sensor.TYPE_STEP_DETECTOR) {
+                tracking.addSteps(id, 1)
+            } else {
+                val value = event.values.firstOrNull()?.takeIf { it.isFinite() && it >= 0 }?.toLong() ?: return
+                val baseline = stepBaseline
+                stepBaseline = value
+                val delta = if (baseline != null && value >= baseline) value - baseline else 0
+                tracking.addSteps(id, delta)
+            }
+        }
+    }
     private var current: Pair<SessionId, OutdoorActivity>? = null
 
     private val listener = LocationListener { fix ->
@@ -180,18 +224,25 @@ class CardioService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        if (!CardioTracking.hasPreciseLocation(this)) { stopSelf(); return }
+        val gps = CardioTracking.hasPreciseLocation(this)
+        foregroundHasGps = gps
+        val steps = CardioTracking.canCountSteps(this)
+        if (!gps && !steps) { stopSelf(); return }
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel("repulse_gps", "Workout GPS", NotificationManager.IMPORTANCE_LOW))
         val notification = NotificationCompat.Builder(this, "repulse_gps")
             .setSmallIcon(android.R.drawable.ic_menu_mylocation)
-            .setContentTitle("REPULSE GPS")
+            .setContentTitle("REPULSE outdoor workout")
             .setContentText("Outdoor workout in progress")
             .setOngoing(true)
             .setContentIntent(launchRepulse(this, 91))
             .build()
         try {
-            startForeground(91, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+            when {
+                gps -> startForeground(91, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+                Build.VERSION.SDK_INT >= 34 -> startForeground(91, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH)
+                else -> startForeground(91, notification, 0)
+            }
         } catch (_: IllegalStateException) {
             stopSelf()
             return
@@ -211,7 +262,10 @@ class CardioService : Service() {
                         previous = null
                         tracking.publish(session.id, tracking.meters(session.id), false)
                     }
-                    if (session.status == SessionStatus.ACTIVE) listen() else stopListening()
+                    if (session.status == SessionStatus.ACTIVE) {
+                        listen()
+                        if (type == OutdoorActivity.WALK) listenForSteps()
+                    } else stopListening()
                 }
             }
         }
@@ -219,19 +273,48 @@ class CardioService : Service() {
 
     @SuppressLint("MissingPermission")
     private fun listen() {
-        if (observing || !CardioTracking.hasPreciseLocation(this)) return
+        if (observing || !foregroundHasGps || !CardioTracking.hasPreciseLocation(this)) return
         observing = runCatching {
             locations.requestLocationUpdates(LocationManager.GPS_PROVIDER, 2_000, 0f, listener, Looper.getMainLooper())
         }.isSuccess
     }
 
+    private fun listenForSteps() {
+        if (countingSteps || !CardioTracking.canCountSteps(this)) return
+        val sensor = sensors.getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
+            ?: sensors.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR)
+            ?: return
+        countingSteps = runCatching {
+            sensors.registerListener(stepListener, sensor, SensorManager.SENSOR_DELAY_NORMAL)
+        }.getOrDefault(false)
+    }
+
     private fun stopListening() {
+        if (countingSteps) sensors.unregisterListener(stepListener)
+        countingSteps = false
+        stepBaseline = null
         if (observing) locations.removeUpdates(listener)
         observing = false
         previous = null
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (!foregroundHasGps && CardioTracking.hasPreciseLocation(this)) {
+            val notification = NotificationCompat.Builder(this, "repulse_gps")
+                .setSmallIcon(android.R.drawable.ic_menu_mylocation)
+                .setContentTitle("REPULSE outdoor workout")
+                .setOngoing(true).setContentIntent(launchRepulse(this, 91)).build()
+            foregroundHasGps = runCatching {
+                startForeground(91, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+                true
+            }.getOrDefault(false)
+        }
+        if (tracking.active.value?.status == SessionStatus.ACTIVE) {
+            if (current != null) listen()
+            if (current?.second == OutdoorActivity.WALK) listenForSteps()
+        }
+        return START_STICKY
+    }
     override fun onDestroy() {
         tracking.clearShareLocation()
         stopListening()

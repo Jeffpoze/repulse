@@ -3,11 +3,12 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_HEALTH" />
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <application>
         <service android:name="app.repulse.core.activity.CardioService"
-            android:exported="false" android:foregroundServiceType="location" />
+            android:exported="false" android:foregroundServiceType="location|health" />
         <receiver android:name="app.repulse.core.activity.WalkReceiver" android:exported="false" />
     </application>
 </manifest>

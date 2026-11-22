@@ -66,6 +66,9 @@ data class Snapshot(
     val sessions: List<SessionDto>,
     val heartRate: List<HeartRateDto> = emptyList(),
     val templates: TemplatesDto? = null,
+    val liveOnly: Boolean = false,
+    val liveWorkout: String? = null,
+    val liveHeartRate: HeartRateDto? = null,
 ) : SyncMessage
 
 /** Sent after a snapshot has been applied and committed. */

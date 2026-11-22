@@ -81,6 +81,7 @@ fun Pr3000Screen(nav: Navigator) {
     fun say(msg: String) { scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(msg, withDismissAction = true, duration = SnackbarDuration.Short) } }
 
     val active by c.active.collectAsStateWithLifecycle()
+    val watchPulse by c.lastPhoneHeartRate.collectAsStateWithLifecycle()
     val exercises by c.exercises.collectAsStateWithLifecycle()
     val inventory by c.inventory.collectAsStateWithLifecycle()
     val presets by c.presets.collectAsStateWithLifecycle()
@@ -168,12 +169,15 @@ fun Pr3000Screen(nav: Navigator) {
                 say(error)
             } else {
                 // No snackbar on success: it would cover Record set; the new set appears in the list.
-                if (settings.autoStartRest) c.controller.dispatch(session.id, WorkoutCommand.StartRest(session.restSecFor(e.id, settings.defaultRestSec)))
+                if (settings.autoStartRest) c.controller.dispatch(session.id, WorkoutCommand.StartRest(session.restSecFor(e.id, 30)))
             }
         }
     }
 
     RepulseScaffold(title = "Bowflex PR3000", onBack = { nav.back() }, snackbar = snackbar) {
+        val sample = watchPulse?.takeIf { it.first == active?.id?.value }?.second
+        val bpm = app.repulse.core.model.HeartRate.current(sample, java.time.Instant.now())
+        if (bpm != null) StatTile(bpm.toString(), "bpm", "Watch heart rate", Modifier.fillMaxWidth())
         // Session status.
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

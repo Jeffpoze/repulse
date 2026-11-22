@@ -49,6 +49,7 @@ class WatchSyncClient(
     private val store: SyncStore,
     private val scope: CoroutineScope,
     /** Starts the routine on this watch; returns an error message or null on success. */
+    private val liveHeartRate: (String?) -> app.repulse.core.sync.HeartRateDto? = { null },
     private val startRoutine: suspend (routineId: String) -> String?,
 ) {
     private val _status = MutableStateFlow<SyncStatus>(SyncStatus.NotPaired)
@@ -56,6 +57,9 @@ class WatchSyncClient(
     private val _remoteStarts = MutableSharedFlow<String>(extraBufferCapacity = 4)
     /** Emits routine IDs started from the phone, so the UI can open the workout. */
     val remoteStarts: SharedFlow<String> = _remoteStarts
+
+    private val _phoneWorkout = MutableStateFlow<String?>(null)
+    val phoneWorkout: StateFlow<String?> = _phoneWorkout
 
     private var loop: Job? = null
     private val trigger = Channel<Unit>(Channel.CONFLATED)
@@ -134,6 +138,8 @@ class WatchSyncClient(
             while (isActive) {
                 when (val msg = runInterruptible { channel.receive() }) {
                     is Snapshot -> {
+                        _phoneWorkout.value = msg.liveWorkout
+                        if (msg.liveOnly) continue
                         val result = store.apply(msg, acceptTemplates = true)
                         channel.send(Ack(result.sessions, result.setRevisions))
                         store.setLastSync(System.currentTimeMillis())
@@ -151,12 +157,24 @@ class WatchSyncClient(
             }
         }
         try {
+            var lastFullSync = 0L
+            var forceFullSync = true
             while (isActive && reader.isActive) {
-                channel.send(store.exportSessions())
-                // Exchange again on request or every minute while connected.
-                withTimeoutOrNull(EXCHANGE_INTERVAL_MS) { trigger.receive() }
+                val now = android.os.SystemClock.elapsedRealtime()
+                val sample = liveHeartRate(_phoneWorkout.value)
+                if (forceFullSync || now - lastFullSync >= EXCHANGE_INTERVAL_MS) {
+                    channel.send(store.exportSessions().copy(liveHeartRate = sample))
+                    lastFullSync = now
+                } else {
+                    channel.send(Snapshot(emptyList(), liveOnly = true, liveHeartRate = sample))
+                }
+                forceFullSync = withTimeoutOrNull(if (_phoneWorkout.value == null) 10_000L else 4_000L) {
+                    trigger.receive()
+                    true
+                } ?: false
             }
         } finally {
+            _phoneWorkout.value = null
             // Closing the socket is what unblocks the reader thread.
             runCatching { socket.close() }
             reader.cancel()

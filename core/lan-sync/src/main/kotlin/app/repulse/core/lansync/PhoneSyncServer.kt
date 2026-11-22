@@ -44,6 +44,8 @@ class PhoneSyncServer(
     private val scope: CoroutineScope,
     /** Called after a watch snapshot was merged, e.g. to refresh insights. */
     private val onMerged: () -> Unit = {},
+    private val liveWorkout: () -> String? = { null },
+    private val onLiveHeartRate: suspend (app.repulse.core.sync.HeartRateDto) -> Unit = {},
 ) {
     private val _status = MutableStateFlow<SyncStatus>(SyncStatus.NotPaired)
     val status: StateFlow<SyncStatus> = _status
@@ -193,8 +195,16 @@ class PhoneSyncServer(
         while (true) {
             when (val msg = channel.receive()) {
                 is Snapshot -> {
+                    val point = msg.liveHeartRate
+                    if (point != null && point.sessionId == liveWorkout() && app.repulse.core.sync.SyncRules.validHeartRate(point)) {
+                        onLiveHeartRate(point)
+                    }
+                    if (msg.liveOnly) {
+                        channel.send(Snapshot(emptyList(), liveOnly = true, liveWorkout = liveWorkout()))
+                        continue
+                    }
                     val result = store.apply(msg, acceptTemplates = false)
-                    val mine = store.exportSessions().copy(templates = store.exportTemplates())
+                    val mine = store.exportSessions().copy(templates = store.exportTemplates(), liveWorkout = liveWorkout())
                     channel.send(mine)
                     channel.send(Ack(result.sessions, result.setRevisions))
                     store.setLastSync(System.currentTimeMillis())

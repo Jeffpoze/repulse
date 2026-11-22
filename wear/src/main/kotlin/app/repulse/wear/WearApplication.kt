@@ -61,7 +61,16 @@ class WearContainer(context: Context) {
     val syncStore = SyncStore(database)
 
     /** Home Wi-Fi sync with the paired phone. The phone can start a routine here. */
-    val sync = WatchSyncClient(appContext, syncStore, scope) { routineId ->
+    val sync = WatchSyncClient(
+        appContext, syncStore, scope,
+        liveHeartRate = { id ->
+            if (id == null || active.value != null) null else {
+                app.repulse.core.model.HeartRate.current(heartRate.last.value, java.time.Instant.now())?.let { bpm ->
+                    heartRate.last.value?.let { sample -> app.repulse.core.sync.HeartRateDto(id, sample.at.toEpochMilli(), bpm) }
+                }
+            }
+        },
+    ) { routineId ->
         when {
             sessions.active() != null -> "A workout is already running on the watch"
             routineId == REMOTE_OUTDOOR_WALK -> {

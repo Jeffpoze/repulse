@@ -52,7 +52,27 @@ class AppContainer(context: Context) {
     val syncStore = SyncStore(database)
     internal val backups = WorkoutBackups(appContext, syncStore)
     /** Home Wi-Fi sync with the paired watch (local network only). */
-    val sync by lazy { PhoneSyncServer(appContext, syncStore, scope) }
+    val lastPhoneHeartRate = kotlinx.coroutines.flow.MutableStateFlow<Pair<String, app.repulse.core.model.HeartRateSample>?>(null)
+    val sync by lazy {
+        PhoneSyncServer(
+            appContext, syncStore, scope,
+            liveWorkout = { active.value?.takeIf { it.status == app.repulse.core.model.SessionStatus.ACTIVE }?.id?.value },
+            onLiveHeartRate = { point ->
+                val session = active.value
+                val now = System.currentTimeMillis()
+                if (session != null && session.id.value == point.sessionId &&
+                    point.epochMs in maxOf(session.startedAt.toEpochMilli(), now - 15_000)..(now + 2_000)
+                ) {
+                    val sample = app.repulse.core.model.HeartRateSample(Instant.ofEpochMilli(point.epochMs), point.bpm)
+                    val old = lastPhoneHeartRate.value
+                    if (old == null || old.first != point.sessionId || sample.at > old.second.at) {
+                        heartRates.add(session.id, listOf(sample))
+                        lastPhoneHeartRate.value = session.id.value to sample
+                    }
+                }
+            },
+        )
+    }
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     // Shared, app-lifetime streams so screens never re-subscribe on recomposition.

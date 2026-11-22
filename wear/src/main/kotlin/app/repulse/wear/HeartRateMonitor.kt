@@ -67,6 +67,7 @@ class HeartRateMonitor(
     private val mutex = Mutex()
     private var sessionId: SessionId? = null
     private var registered = false
+    @Volatile private var exportOnly = false
 
     private val _status = MutableStateFlow<HrStatus>(HrStatus.Off)
     val status: StateFlow<HrStatus> = _status
@@ -93,7 +94,7 @@ class HeartRateMonitor(
             if (samples.isNotEmpty()) {
                 _last.value = samples.maxBy { it.at }
                 _status.value = HrStatus.Tracking
-                scope.launch { repository.add(sid, samples) }
+                if (!exportOnly) scope.launch { repository.add(sid, samples) }
             }
             val state = update.exerciseStateInfo
             if (state.state.isEnded && sessionId != null) {
@@ -120,8 +121,10 @@ class HeartRateMonitor(
     /** Starts, or reattaches to, heart-rate tracking for [id]. Safe to call repeatedly. */
     // Lint misreports Health Services' public ExerciseTrackedStatus constants as restricted.
     @SuppressLint("RestrictedApi", "WrongConstant")
-    suspend fun start(id: SessionId) = mutex.withLock {
+    suspend fun start(id: SessionId, phoneWorkout: Boolean = false) = mutex.withLock {
         if (sessionId == id && (_status.value == HrStatus.Tracking || _status.value == HrStatus.Acquiring)) return@withLock
+        if (sessionId != id) _last.value = null
+        exportOnly = phoneWorkout
         if (!hasHeartRatePermission(context)) {
             _status.value = HrStatus.NeedsPermission
             return@withLock

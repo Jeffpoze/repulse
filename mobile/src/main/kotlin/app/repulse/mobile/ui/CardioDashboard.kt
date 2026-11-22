@@ -68,11 +68,14 @@ internal fun CardioDashboard(
         precise = CardioTracking.hasPreciseLocation(context)
         if (precise) tracker.ensureRunning()
     }
+    var stepPermission by remember { mutableStateOf(CardioTracking.canCountSteps(context)) }
+    val requestSteps = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        stepPermission = granted
+        if (granted) tracker.ensureRunning()
+    }
     val gps = reading?.takeIf { it.sessionId == session.id }
-    val segments = session.liveSets.filter { it.exerciseId == type.exerciseId && it.measurement.distance != null }
-    val manual = segments.sumOf { it.measurement.distance?.inMeters() ?: 0.0 }
-    val meters = if (manual > 0) manual else gps?.meters ?: tracker.meters(session.id)
-    val seconds = if (manual > 0) segments.sumOf { it.measurement.durationSec ?: 0 }.toLong() else elapsed
+    val meters = gps?.meters ?: tracker.meters(session.id)
+    val seconds = elapsed
     val pace = if (meters >= 10 && seconds > 0) formatDuration((seconds * 1000 / meters).toLong()) else "—"
     val estimate = if (type == OutdoorActivity.WALK) walkingCalories(weight, seconds, meters) else null
     val colors = MaterialTheme.colorScheme
@@ -86,12 +89,18 @@ internal fun CardioDashboard(
     ) {
         Eyebrow(if (paused) "Paused" else if (gps?.hasFix == true && precise) "GPS connected" else if (precise) "Acquiring GPS" else "Location off", accent = true)
         Text(if (meters >= 1_000) "${formatNumber(meters / 1_000)} km" else if (meters > 0) "${meters.toInt()} m" else "—", style = MaterialTheme.typography.displayLarge)
-        Hint(if (manual > 0) "Logged distance" else "Distance")
+        Hint("Distance")
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             StatTile(formatDuration(elapsed), null, "Active time", Modifier.weight(1f))
             StatTile(pace, "/km", "Average pace", Modifier.weight(1f))
         }
         if (type == OutdoorActivity.WALK) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatTile((gps?.steps ?: tracker.steps(session.id))?.toString() ?: "—", null, "Steps", Modifier.weight(1f))
+                if (!stepPermission) TextButton(onClick = { requestSteps.launch(Manifest.permission.ACTIVITY_RECOGNITION) }) {
+                    Text("Enable steps")
+                }
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StatTile(estimate?.active?.toString() ?: "—", "kcal", "Active estimate", Modifier.weight(1f))
                 StatTile(estimate?.total?.toString() ?: "—", "kcal", "Total estimate", Modifier.weight(1f))

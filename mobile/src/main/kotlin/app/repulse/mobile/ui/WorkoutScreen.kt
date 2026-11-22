@@ -58,6 +58,7 @@ fun WorkoutScreen(nav: Navigator) {
     val active by c.active.collectAsStateWithLifecycle()
     val exercises by c.exercises.collectAsStateWithLifecycle()
     val settings by c.userSettings.collectAsStateWithLifecycle()
+    val liveHeartRate by c.lastPhoneHeartRate.collectAsStateWithLifecycle()
     val outdoor = OutdoorActivity.of(active)
     LaunchedEffect(active?.id, outdoor) { if (outdoor != null) c.cardio.ensureRunning() }
     val byId = remember(exercises) { exercises.associateBy { it.id } }
@@ -109,6 +110,10 @@ fun WorkoutScreen(nav: Navigator) {
             }
         }
 
+        val heart = liveHeartRate?.takeIf { it.first == s.id.value }?.second
+        val bpm = app.repulse.core.model.HeartRate.current(heart, java.time.Instant.now())
+        if (bpm != null) StatTile(bpm.toString(), "bpm", "Watch heart rate", Modifier.fillMaxWidth())
+        if (outdoor == null) {
         SectionTitle("Exercises")
         if (s.exercises.isEmpty()) Hint("No exercises yet. Add one below.")
         s.exercises.forEachIndexed { i, se ->
@@ -164,7 +169,7 @@ fun WorkoutScreen(nav: Navigator) {
                             val m = form.toMeasurement(e.kind, null)
                             val err = c.controller.dispatch(s.id, WorkoutCommand.AddSet(SetId(c.controller.newSetId()), e.id, m)).errorText()
                             if (err != null) say(err) else {
-                                if (settings.autoStartRest && e.kind != ExerciseKind.CARDIO) c.controller.dispatch(s.id, WorkoutCommand.StartRest(s.restSecFor(e.id, settings.defaultRestSec)))
+                                if (settings.autoStartRest && e.kind != ExerciseKind.CARDIO) c.controller.dispatch(s.id, WorkoutCommand.StartRest(s.restSecFor(e.id, 30)))
                             }
                         }
                     },
@@ -173,6 +178,7 @@ fun WorkoutScreen(nav: Navigator) {
             SetList(s.setsFor(e.id), onEdit = { editing = it }, onDelete = { deleting = it })
         }
         RestCard(s, ::say)
+        }
 
         if (picking) {
             ExercisePickerDialog(exercises, onPick = { ex -> picking = false; send(WorkoutCommand.AddExercise(ex.id)) }, onDismiss = { picking = false })
