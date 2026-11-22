@@ -68,7 +68,7 @@ class WatchSyncClient(
     private val _phoneLive = MutableStateFlow<PhoneLive?>(null)
     val phoneLive: StateFlow<PhoneLive?> = _phoneLive
 
-    @Volatile private var liveChannel: SecureChannel? = null
+    @Volatile private var liveChannel: app.repulse.core.sync.SyncChannel? = null
     private val waitingControls = java.util.concurrent.ConcurrentHashMap<String, CompletableDeferred<app.repulse.core.sync.ControlResult>>()
 
     /** Pause, resume or end the phone's workout. Returns why not, or null when the phone did it. */
@@ -99,15 +99,33 @@ class WatchSyncClient(
         scope.launch { refresh() }
     }
 
+    /** The phone's name when connected over the Wear OS link (no pairing needed), else null. */
+    @Volatile private var linkName: String? = null
+
     private suspend fun refresh(message: String? = null, connected: Boolean = false) {
         val p = store.pairing()
-        _status.value = if (p == null) SyncStatus.NotPaired else SyncStatus.Paired(p.peer.deviceName, connected, store.lastSyncMs(), message)
+        val linked = linkName
+        _status.value = when {
+            linked != null && connected -> SyncStatus.Paired(linked, true, store.lastSyncMs(), message ?: "Connected through Wear OS")
+            p == null -> if (linked != null) SyncStatus.Paired(linked, false, store.lastSyncMs(), message) else SyncStatus.NotPaired
+            else -> SyncStatus.Paired(p.peer.deviceName, connected, store.lastSyncMs(), message)
+        }
     }
 
     private suspend fun me() = PeerInfo(store.installationId(), deviceName())
 
-    /** Call with true while the app is visible or a workout is running. */
-    fun setActive(active: Boolean) {
+    private val reasons = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+
+    /** Call with true while the app is visible. Workouts hold the link with [hold]. */
+    fun setActive(active: Boolean) = hold(REASON_UI, active)
+
+    /**
+     * Keeps the link to the phone up while any reason holds it: the app on screen, a workout on
+     * the watch, or a phone workout the watch follows. It stays up in the background.
+     */
+    fun hold(reason: String, on: Boolean) {
+        if (on) reasons += reason else reasons -= reason
+        val active = reasons.isNotEmpty()
         if (active) {
             if (loop?.isActive == true) return
             loop = scope.launch(Dispatchers.IO) { runLoop() }
@@ -132,9 +150,34 @@ class WatchSyncClient(
 
     private suspend fun runLoop() {
         var backoff = 5_000L
-        requestWifi()
         while (kotlinx.coroutines.currentCoroutineContext().isActive) {
-            val pairing = store.pairing() ?: run { refresh(); return }
+            // First choice: the Wear OS link (works whenever the watch is connected to the phone).
+            val node = WearLink.find(context, WearLink.PHONE_CAPABILITY)
+            if (node != null) {
+                try {
+                    val (channel, handle) = WearLink.open(context, node)
+                    backoff = 5_000L
+                    linkName = WearLink.nodeName(node)
+                    refresh(connected = true)
+                    session(channel, handle)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.d(TAG, "Wear OS link ended: ${e.message}")
+                    refresh()
+                }
+                delay(2_000)
+                continue
+            }
+            // Fallback: home Wi-Fi with the pairing code.
+            val pairing = store.pairing()
+            if (pairing == null) {
+                refresh("Phone not connected")
+                delay(backoff)
+                backoff = (backoff * 2).coerceAtMost(30_000)
+                continue
+            }
+            requestWifi()
             val address = discoverPhone(context, DISCOVERY_TIMEOUT_MS)
             if (address == null) {
                 refresh("Phone not found on this Wi-Fi")
@@ -148,6 +191,7 @@ class WatchSyncClient(
                     val io = FramedStream(socket.getInputStream(), socket.getOutputStream())
                     val channel = Handshake.clientSync(io, me(), pairing.key, pairing.peer.installationId)
                     backoff = 5_000L
+                    linkName = null
                     refresh(connected = true)
                     session(channel, socket)
                 }
@@ -161,7 +205,7 @@ class WatchSyncClient(
         }
     }
 
-    private suspend fun session(channel: SecureChannel, socket: Socket) = coroutineScope {
+    private suspend fun session(channel: app.repulse.core.sync.SyncChannel, socket: java.io.Closeable) = coroutineScope {
         val reader = launch(Dispatchers.IO) {
             while (isActive) {
                 when (val msg = runInterruptible { channel.receive() }) {
@@ -209,7 +253,7 @@ class WatchSyncClient(
             if (liveChannel === channel) liveChannel = null
             _phoneWorkout.value = null
             _phoneLive.value = null
-            // Closing the socket is what unblocks the reader thread.
+            // Closing the socket (or link) is what unblocks the reader thread.
             runCatching { socket.close() }
             reader.cancel()
         }
@@ -307,8 +351,11 @@ class WatchSyncClient(
         }
     }
 
-    private companion object {
-        const val DISCOVERY_TIMEOUT_MS = 12_000L
-        const val EXCHANGE_INTERVAL_MS = 60_000L
+    companion object {
+        const val REASON_UI = "ui"
+        const val REASON_WORKOUT = "workout"
+        const val REASON_PHONE = "phone"
+        private const val DISCOVERY_TIMEOUT_MS = 12_000L
+        private const val EXCHANGE_INTERVAL_MS = 60_000L
     }
 }

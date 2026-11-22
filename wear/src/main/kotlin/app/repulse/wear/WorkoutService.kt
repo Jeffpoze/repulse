@@ -53,18 +53,30 @@ class WorkoutService : Service() {
             return
         }
 
+        // Keep the link to the phone up in the background while this service runs.
+        container.sync.hold(app.repulse.core.lansync.WatchSyncClient.REASON_WORKOUT, true)
         scope.launch {
-            container.active.map { it?.id to it?.status }.distinctUntilChanged().collectLatest { (id, status) ->
+            kotlinx.coroutines.flow.combine(
+                container.active.map { it?.id to it?.status }.distinctUntilChanged(),
+                container.sync.phoneLive.map { it?.sessionId }.distinctUntilChanged(),
+            ) { own, phone -> own to phone }.collectLatest { (own, phone) ->
+                val (id, status) = own
+                val ownOpen = id != null && status != SessionStatus.FINISHED && status != SessionStatus.DELETED
                 when {
-                    id == null || status == SessionStatus.FINISHED || status == SessionStatus.DELETED -> {
+                    ownOpen && status == SessionStatus.PAUSED -> container.heartRate.pause()
+                    ownOpen -> {
+                        container.heartRate.start(id!!)
+                        container.heartRate.resume()
+                    }
+                    // Following a phone workout: heart rate and calories go to the phone.
+                    phone != null -> container.heartRate.start(app.repulse.core.model.SessionId(phone), phoneWorkout = true)
+                    else -> {
                         container.heartRate.stop()
                         container.sync.syncSoon()
+                        // Wait a little before stopping: a phone that just woke us may not be connected yet.
+                        delay(45_000)
+                        container.sync.hold(app.repulse.core.lansync.WatchSyncClient.REASON_PHONE, false)
                         stopSelf()
-                    }
-                    status == SessionStatus.PAUSED -> container.heartRate.pause()
-                    else -> {
-                        container.heartRate.start(id)
-                        container.heartRate.resume()
                     }
                 }
             }
@@ -88,6 +100,7 @@ class WorkoutService : Service() {
 
     override fun onDestroy() {
         scope.cancel()
+        container.sync.hold(app.repulse.core.lansync.WatchSyncClient.REASON_WORKOUT, false)
         container.scope.launch { container.heartRate.stop() }
         super.onDestroy()
     }

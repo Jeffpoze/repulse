@@ -234,7 +234,8 @@ fun HomeScreen(nav: Navigator) {
                 }
                 ActionTile("Power Rods & settings", "Inventory, presets, rest timer, units", onClick = { nav.go(Routes.EQUIPMENT) }, modifier = Modifier.fillMaxWidth())
                 ActionTile("Connect NutriJournal", "Encrypted workout and weight sync", onClick = { nav.go(Routes.NUTRIJOURNAL) }, modifier = Modifier.fillMaxWidth())
-                ActionTile("Workout backups", "Automatic local copies and restore", onClick = { nav.go(Routes.BACKUP) }, modifier = Modifier.fillMaxWidth())
+                ActionTile("Workout backups", "Local copies, Google Drive and restore", onClick = { nav.go(Routes.BACKUP) }, modifier = Modifier.fillMaxWidth())
+                ActionTile("Health Connect", "Send workouts to Samsung Health and Google Fit", onClick = { nav.go(Routes.HEALTH) }, modifier = Modifier.fillMaxWidth())
                 if (active != null) Hint("Finish the current workout to start another.")
 
                 Hint("Build ${BuildConfig.VERSION_NAME}. Coming later: Health Connect.")

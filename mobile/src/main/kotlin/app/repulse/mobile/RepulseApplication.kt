@@ -26,12 +26,14 @@ import app.repulse.core.workout.UserSettings
 import app.repulse.core.workout.WorkoutController
 import app.repulse.core.workout.message
 import app.repulse.core.workout.Insights
+import app.repulse.mobile.ui.caloriesFor
 import app.repulse.mobile.ui.journalWorkout
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import java.time.Duration
@@ -146,6 +148,25 @@ class AppContainer(context: Context) {
         }
         .stateIn(scope, SharingStarted.Eagerly, null)
 
+    /** Optional: finished workouts to Health Connect (and from there Samsung Health, Google Fit). */
+    internal val healthConnect = HealthConnectExport(appContext)
+
+    /** Sends [list] to Health Connect when it's turned on; returns how many were written. */
+    suspend fun sendToHealthConnect(list: List<WorkoutSession>): Int {
+        val weight = cardio.weight.value
+        return healthConnect.export(list) { s ->
+            val hr = heartRates.observeSamples(s.id).first().map { Instant.ofEpochMilli(it.epochMs) to it.bpm }
+            val kcal = caloriesFor(s, weight)
+            HealthConnectExport.Details(
+                activeKcal = kcal?.active,
+                meters = cardio.distanceFor(s),
+                heartRate = hr,
+                route = routes.points(s.id),
+                fromWatch = kcal?.measured == true || hr.isNotEmpty(),
+            )
+        }
+    }
+
     /** Badges a just-finished workout earned (here or synced from the watch), for the celebration. */
     val celebration = kotlinx.coroutines.flow.MutableStateFlow<List<app.repulse.core.activity.Achievement>>(emptyList())
 
@@ -164,7 +185,10 @@ class AppContainer(context: Context) {
                 val previous = known
                 known = ids
                 if (previous == null) return@collect
-                val fresh = workouts.filter { it.id !in previous }.maxByOrNull { it.startedAt } ?: return@collect
+                val added = workouts.filter { it.id !in previous }
+                // New finished workouts (here or from the watch) go to Health Connect when it's on.
+                if (added.isNotEmpty()) launch { sendToHealthConnect(added.mapNotNull { sessions.session(it.id) }) }
+                val fresh = added.maxByOrNull { it.startedAt } ?: return@collect
                 val earned = app.repulse.core.activity.Achievements.earnedBy(list, fresh.id)
                 if (earned.isNotEmpty()) celebration.value = earned
             }
@@ -174,7 +198,11 @@ class AppContainer(context: Context) {
         // Stay reachable by the watch while a workout is open, even with the screen off.
         scope.launch {
             active.map { s -> s?.takeIf { it.isOpen }?.title }.distinctUntilChanged()
-                .collect { WorkoutSyncService.update(appContext, it) }
+                .collect { title ->
+                    WorkoutSyncService.update(appContext, title)
+                    // Have the watch connect and follow along, even if REPULSE isn't open on it.
+                    if (title != null) launch(Dispatchers.IO) { app.repulse.core.lansync.WearLink.wakeWatch(appContext, title) }
+                }
         }
         scope.launch {
             sessions.observeHistory().collect {

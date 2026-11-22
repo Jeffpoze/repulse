@@ -27,6 +27,38 @@ internal class WorkoutBackups(context: Context, private val store: SyncStore) {
     val folder = _folder.asStateFlow()
     private val _status = MutableStateFlow(settings.getString(STATUS, null))
     val status = _status.asStateFlow()
+    /** Optional: one backup file in Google Drive (or any cloud app) kept up to date. */
+    private val _drive = MutableStateFlow(settings.getString(DRIVE, null))
+    val drive = _drive.asStateFlow()
+    private val _driveStatus = MutableStateFlow(settings.getString(DRIVE_STATUS, null))
+    val driveStatus = _driveStatus.asStateFlow()
+
+    /**
+     * Keeps [uri] (a file you created in Google Drive through the system picker) updated with each
+     * automatic backup. Drive gives access to that one file only, never the rest of your Drive.
+     */
+    suspend fun useDriveFile(uri: Uri) {
+        withContext(Dispatchers.IO) {
+            lock.withLock {
+                resolver.takePersistableUriPermission(uri, FLAGS)
+                val previous = _drive.value?.let(Uri::parse)
+                settings.edit().putString(DRIVE, uri.toString()).remove(DRIVE_STATUS).apply()
+                _drive.value = uri.toString()
+                _driveStatus.value = null
+                if (previous != null && previous != uri) runCatching { resolver.releasePersistableUriPermission(previous, FLAGS) }
+            }
+        }
+        save(force = true)
+    }
+
+    suspend fun stopDrive() = withContext(Dispatchers.IO) {
+        lock.withLock {
+            _drive.value?.let { runCatching { resolver.releasePersistableUriPermission(Uri.parse(it), FLAGS) } }
+            settings.edit().remove(DRIVE).remove(DRIVE_STATUS).apply()
+            _drive.value = null
+            _driveStatus.value = null
+        }
+    }
 
     suspend fun changeFolder(uri: Uri) = withContext(Dispatchers.IO) {
         lock.withLock {
@@ -52,33 +84,57 @@ internal class WorkoutBackups(context: Context, private val store: SyncStore) {
 
     suspend fun save(force: Boolean = false) = withContext(Dispatchers.IO) {
         lock.withLock {
-            val tree = _folder.value?.let(Uri::parse) ?: return@withLock
-            try {
+            val tree = _folder.value?.let(Uri::parse)
+            val drive = _drive.value?.let(Uri::parse)
+            if (tree == null && drive == null) return@withLock
+            val bytes = try {
                 val snapshot = store.exportSessions()
                 if (snapshot.sessions.isEmpty() && !force) return@withLock
-                val exercises = store.exportTemplates().exercises
-                val bytes = WorkoutBackupCodec.encode(snapshot, exercises)
-                val digest = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
-                if (!force && digest == settings.getString(DIGEST, null)) return@withLock
-                val parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
-                val timestamp = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss-SSS").withZone(ZoneId.systemDefault()).format(Instant.now())
-                val file = DocumentsContract.createDocument(resolver, parent, "application/json", "REPULSE-$timestamp.json")
-                    ?: error("Could not create backup")
-                try {
-                    resolver.openOutputStream(file, "w")?.use { it.write(bytes) } ?: error("Could not write backup")
-                } catch (exception: Exception) {
-                    runCatching { DocumentsContract.deleteDocument(resolver, file) }
-                    throw exception
-                }
-                val label = DateTimeFormatter.ofPattern("MMM d, HH:mm").withZone(ZoneId.systemDefault()).format(Instant.now())
-                val status = "Last backup: $label"
-                settings.edit().putString(DIGEST, digest).putString(STATUS, status).apply()
-                _status.value = status
+                WorkoutBackupCodec.encode(snapshot, store.exportTemplates().exercises)
             } catch (exception: CancellationException) {
                 throw exception
             } catch (_: Exception) {
-                _status.value = "Backup failed. Check the folder or choose it again."
+                _status.value = "Backup failed. Try again."
+                return@withLock
             }
+            val digest = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+            if (!force && digest == settings.getString(DIGEST, null)) return@withLock
+            val label = DateTimeFormatter.ofPattern("MMM d, HH:mm").withZone(ZoneId.systemDefault()).format(Instant.now())
+            if (tree != null) {
+                try {
+                    val parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+                    val timestamp = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss-SSS").withZone(ZoneId.systemDefault()).format(Instant.now())
+                    val file = DocumentsContract.createDocument(resolver, parent, "application/json", "REPULSE-$timestamp.json")
+                        ?: error("Could not create backup")
+                    try {
+                        resolver.openOutputStream(file, "w")?.use { it.write(bytes) } ?: error("Could not write backup")
+                    } catch (exception: Exception) {
+                        runCatching { DocumentsContract.deleteDocument(resolver, file) }
+                        throw exception
+                    }
+                    val status = "Last backup: $label"
+                    settings.edit().putString(STATUS, status).apply()
+                    _status.value = status
+                } catch (exception: CancellationException) {
+                    throw exception
+                } catch (_: Exception) {
+                    _status.value = "Backup failed. Check the folder or choose it again."
+                }
+            }
+            if (drive != null) {
+                try {
+                    // "wt" replaces the file's contents, so Drive keeps one current backup.
+                    resolver.openOutputStream(drive, "wt")?.use { it.write(bytes) } ?: error("Could not write backup")
+                    val status = "Saved to Google Drive: $label"
+                    settings.edit().putString(DRIVE_STATUS, status).apply()
+                    _driveStatus.value = status
+                } catch (exception: CancellationException) {
+                    throw exception
+                } catch (_: Exception) {
+                    _driveStatus.value = "Couldn't save to Google Drive. Check you're online, or choose the file again."
+                }
+            }
+            settings.edit().putString(DIGEST, digest).apply()
         }
     }
 
@@ -102,6 +158,8 @@ internal class WorkoutBackups(context: Context, private val store: SyncStore) {
         const val FOLDER = "folder"
         const val DIGEST = "digest"
         const val STATUS = "status"
+        const val DRIVE = "drive"
+        const val DRIVE_STATUS = "drive_status"
         const val FLAGS = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
     }
 }

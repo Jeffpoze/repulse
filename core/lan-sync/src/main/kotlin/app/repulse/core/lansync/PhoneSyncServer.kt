@@ -63,7 +63,9 @@ class PhoneSyncServer(
     @Volatile private var acceptingPairing = false
     @Volatile private var pending: PendingPairing? = null
     private var localConfirm = CompletableDeferred<Boolean>()
-    @Volatile private var live: SecureChannel? = null
+    @Volatile private var live: app.repulse.core.sync.SyncChannel? = null
+    /** Name of the watch on the Wear OS link, when it connected that way (no pairing needed). */
+    @Volatile private var linkPeer: String? = null
     private val waitingStarts = ConcurrentHashMap<String, CompletableDeferred<StartResult>>()
     private var server: ServerSocket? = null
     private var registration: NsdManager.RegistrationListener? = null
@@ -88,8 +90,12 @@ class PhoneSyncServer(
 
     private suspend fun refreshStatus(message: String? = null) {
         val pairing = store.pairing()
-        _status.value = if (pairing == null) SyncStatus.NotPaired
-        else SyncStatus.Paired(pairing.peer.deviceName, live != null, store.lastSyncMs(), message)
+        val linked = linkPeer
+        _status.value = when {
+            linked != null && live != null -> SyncStatus.Paired(linked, true, store.lastSyncMs(), message ?: "Connected through Wear OS")
+            pairing == null -> if (linked != null) SyncStatus.Paired(linked, false, store.lastSyncMs(), message) else SyncStatus.NotPaired
+            else -> SyncStatus.Paired(pairing.peer.deviceName, live != null, store.lastSyncMs(), message)
+        }
     }
 
     private fun advertise(port: Int) {
@@ -201,7 +207,34 @@ class PhoneSyncServer(
         }
     }
 
-    private suspend fun serveLoop(channel: SecureChannel) {
+    /**
+     * The watch opened the Wear OS link (Bluetooth or Wi-Fi via Google). Serves it like a Wi-Fi
+     * session; no pairing code is needed because Wear OS only links the user's own REPULSE apps.
+     */
+    fun acceptLink(channel: com.google.android.gms.wearable.ChannelClient.Channel, peerName: String) {
+        scope.launch(Dispatchers.IO) {
+            val (sync, handle) = try {
+                WearLink.wrap(context, channel)
+            } catch (e: Exception) {
+                Log.d(TAG, "Wear OS link failed: ${e.javaClass.simpleName}")
+                return@launch
+            }
+            linkPeer = peerName
+            live = sync
+            refreshStatus()
+            try {
+                serveLoop(sync)
+            } catch (e: Exception) {
+                Log.d(TAG, "Wear OS link ended: ${e.message}")
+            } finally {
+                if (live === sync) live = null
+                handle.close()
+                refreshStatus()
+            }
+        }
+    }
+
+    private suspend fun serveLoop(channel: app.repulse.core.sync.SyncChannel) {
         while (true) {
             when (val msg = channel.receive()) {
                 is Snapshot -> {
@@ -240,7 +273,7 @@ class PhoneSyncServer(
 
     /** Asks the connected watch to start [routineId]. Returns why not, or null on success. */
     suspend fun startOnWatch(routineId: String): String? {
-        val channel = live ?: return "The watch isn't connected. Open REPULSE on the watch on the same Wi-Fi."
+        val channel = live ?: return "The watch isn't connected. Open REPULSE on the watch."
         val id = UUID.randomUUID().toString()
         val waiter = CompletableDeferred<StartResult>()
         waitingStarts[id] = waiter

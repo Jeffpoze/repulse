@@ -96,7 +96,8 @@ fun WorkoutScreen(nav: Navigator) {
         OutdoorActivity.WALK -> Glyph.WALK
         OutdoorActivity.RUN -> Glyph.RUN
         OutdoorActivity.CYCLE -> Glyph.CYCLE
-        null -> if (s.routineId != null) Glyph.MACHINE else Glyph.CUSTOM
+        // Same icon as the Workout tab card it was started from (push-ups, wall push-ups, PR3000…).
+        null -> if (s.routineId != null && glyphForTitle(s.title) == Glyph.CUSTOM) Glyph.MACHINE else glyphForTitle(s.title)
     }
     val heart = liveHeartRate?.takeIf { it.first == s.id.value }?.second
     rememberTicker(1000)

@@ -64,6 +64,7 @@ object Routes {
     const val WORKOUT_CHOICES = "workout-choices"
     const val NUTRIJOURNAL = "nutrijournal"
     const val BACKUP = "backup"
+    const val HEALTH = "health"
     const val PROGRESS = "progress"
     const val PR3000 = "pr3000"
     const val WORKOUT = "workout"
@@ -109,6 +110,7 @@ fun RepulseNav() {
                 r == Routes.HOME -> HomeScreen(nav)
                 r == Routes.NUTRIJOURNAL -> JournalScreen(nav)
                 r == Routes.BACKUP -> BackupScreen(nav)
+                r == Routes.HEALTH -> HealthConnectScreen(nav)
                 r == Routes.PROGRESS -> ProgressScreen(nav)
                 r == Routes.PR3000 -> Pr3000Screen(nav)
                 r == Routes.WORKOUT_CHOICES -> WorkoutChoices(nav)

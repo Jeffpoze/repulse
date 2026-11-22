@@ -73,6 +73,11 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     // OpenStreetMap tiles for workout routes (no API key).
     implementation(libs.osmdroid.android)
+    // Health Connect: shares workouts with Samsung Health, Google Fit and other health apps.
+    implementation(libs.health.connect)
+    // Guava already ships in the app (via Google Play services); declaring it puts its
+    // ListenableFuture, which CameraX's QR scanner uses, on the compile path too.
+    implementation(libs.guava)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(platform(libs.compose.bom))

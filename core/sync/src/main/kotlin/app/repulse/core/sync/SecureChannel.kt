@@ -91,7 +91,25 @@ class FramedStream(input: InputStream, output: OutputStream) {
  * counter as the nonce, so frames can't be replayed, reordered or reflected within a session; a
  * fresh session key per connection stops replay across connections.
  */
-class SecureChannel(private val io: FramedStream, sessionKey: ByteArray, isClient: Boolean) {
+/** A two-way stream of sync messages, over either link. */
+interface SyncChannel {
+    fun send(message: SyncMessage)
+    fun receive(): SyncMessage
+}
+
+/**
+ * Messages as plain JSON frames. Only for the Wear OS Data Layer, which already limits the link
+ * to the same app (package and signing key) on the user's paired phone and watch and encrypts it.
+ */
+class PlainChannel(private val io: FramedStream) : SyncChannel {
+    override fun send(message: SyncMessage) = synchronized(this) {
+        io.writeText(SyncJson.encodeToString(SyncMessage.serializer(), message))
+    }
+
+    override fun receive(): SyncMessage = SyncJson.decodeFromString(SyncMessage.serializer(), io.readText())
+}
+
+class SecureChannel(private val io: FramedStream, sessionKey: ByteArray, isClient: Boolean) : SyncChannel {
     private val sendKey = SecretKeySpec(Crypto.hkdf(sessionKey, ByteArray(0), if (isClient) "c2s" else "s2c"), "AES")
     private val receiveKey = SecretKeySpec(Crypto.hkdf(sessionKey, ByteArray(0), if (isClient) "s2c" else "c2s"), "AES")
     private var sendCounter = 0L
@@ -99,13 +117,13 @@ class SecureChannel(private val io: FramedStream, sessionKey: ByteArray, isClien
 
     private fun nonce(counter: Long) = ByteBuffer.allocate(12).putInt(0).putLong(counter).array()
 
-    fun send(message: SyncMessage) = synchronized(this) {
+    override fun send(message: SyncMessage) = synchronized(this) {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, sendKey, GCMParameterSpec(128, nonce(sendCounter++)))
         io.write(cipher.doFinal(SyncJson.encodeToString(SyncMessage.serializer(), message).toByteArray(Charsets.UTF_8)))
     }
 
-    fun receive(): SyncMessage {
+    override fun receive(): SyncMessage {
         val frame = io.read()
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, receiveKey, GCMParameterSpec(128, nonce(receiveCounter++)))
