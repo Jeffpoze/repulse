@@ -87,6 +87,7 @@ internal fun StartScreen(kind: WatchStart, onStarted: () -> Unit) {
     val c = LocalWear.current
     val scope = rememberCoroutineScope()
     var counting by remember { mutableStateOf(false) }
+    val active by c.active.collectAsStateWithLifecycle()
     if (counting) {
         WatchCountdown(kind.title, kind.glyph) {
             scope.launch {
@@ -109,7 +110,7 @@ internal fun StartScreen(kind: WatchStart, onStarted: () -> Unit) {
             Text(kind.title, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
             Text(kind.subtitle, fontSize = 12.sp, color = WearPalette.Muted, textAlign = TextAlign.Center)
             Spacer(Modifier.height(12.dp))
-            RoundGlyphButton(Glyph.PLAY, "Start ${kind.title}", { counting = true }, size = 64.dp, primary = true, enabled = c.active.value == null)
+            RoundGlyphButton(Glyph.PLAY, "Start ${kind.title}", { counting = true }, size = 64.dp, primary = true, enabled = active == null)
         }
     }
 }
