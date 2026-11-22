@@ -27,9 +27,11 @@ import app.repulse.core.workout.WorkoutController
 import app.repulse.core.workout.message
 import app.repulse.core.workout.Insights
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import java.time.Duration
 import java.time.Instant
@@ -122,6 +124,11 @@ class AppContainer(context: Context) {
         scope.launch { Seeder.ensureSeeded(database) }
         // The watch uses the same body weight for its calorie numbers.
         scope.launch { cardio.weight.collect { syncStore.shareBodyWeight(it) } }
+        // Stay reachable by the watch while a workout is open, even with the screen off.
+        scope.launch {
+            active.map { s -> s?.takeIf { it.isOpen }?.title }.distinctUntilChanged()
+                .collect { WorkoutSyncService.update(appContext, it) }
+        }
         scope.launch {
             sessions.observeHistory().collect {
                 backups.save()
