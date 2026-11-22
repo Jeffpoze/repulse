@@ -82,35 +82,12 @@ internal fun CardioDashboard(
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(26.dp)) {
         Eyebrow(if (paused) "Paused" else if (gps?.hasFix == true && precise) "GPS connected" else if (precise) "Acquiring GPS" else "Location off", accent = true)
-        if (meters >= 1_000) BigMetric(formatNumber(meters / 1_000), "km", "Distance", size = 96)
-        else BigMetric(if (meters > 0) meters.toInt().toString() else "0", "m", "Distance", size = 96)
-        BigMetric(pace, "/km", "Average pace", size = 64)
-        // Heart rate from the watch (when it's connected and REPULSE is open on it).
-        val liveHr by LocalContainer.current.lastPhoneHeartRate.collectAsStateWithLifecycle()
-        rememberTicker(1000)
-        val bpm = app.repulse.core.model.HeartRate.current(liveHr?.takeIf { it.first == session.id.value }?.second, java.time.Instant.now())
-        BigMetric(bpm?.toString() ?: "—", "bpm", if (bpm != null) "Heart rate" else "Heart rate · open REPULSE on the watch", valueColor = if (bpm != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface, size = 52)
-        if (type != OutdoorActivity.WALK) {
-            // Running ~9.8 MET (6 mph), cycling ~7.5 MET (moderate): estimates from body weight and time.
-            val est = app.repulse.core.activity.strengthCalories(weight, seconds, if (type == OutdoorActivity.RUN) 9.8 else 7.5)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                BigMetric(est?.active?.toString() ?: "—", "cal", "Active calories", Modifier.weight(1f), size = 52)
-                BigMetric(est?.total?.toString() ?: "—", "cal", "Total calories", Modifier.weight(1f), size = 52)
-            }
-            if (weight == null) TextButton(onClick = { weightDraft = "" }) { Text("Set weight for calorie estimates") }
+        // Distance, pace, calories, steps and heart rate are on the live dashboard above.
+        if (type == OutdoorActivity.WALK && !stepPermission) TextButton(onClick = { requestSteps.launch(Manifest.permission.ACTIVITY_RECOGNITION) }) {
+            Text("Enable steps")
         }
-        if (type == OutdoorActivity.WALK) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                BigMetric(estimate?.active?.toString() ?: "—", "cal", "Active calories", Modifier.weight(1f), size = 52)
-                BigMetric(estimate?.total?.toString() ?: "—", "cal", "Total calories", Modifier.weight(1f), size = 52)
-            }
-            BigMetric((gps?.steps ?: tracker.steps(session.id))?.toString() ?: "—", null, "Steps", size = 52)
-            if (!stepPermission) TextButton(onClick = { requestSteps.launch(Manifest.permission.ACTIVITY_RECOGNITION) }) {
-                Text("Enable steps")
-            }
-            TextButton(onClick = { weightDraft = weight?.let(::formatNumber).orEmpty() }) {
-                Text(if (weight == null) "Set weight for calorie estimates" else "Edit estimate weight")
-            }
+        TextButton(onClick = { weightDraft = weight?.let(::formatNumber).orEmpty() }) {
+            Text(if (weight == null) "Set weight for calorie estimates" else "Edit estimate weight")
         }
         if (!precise) {
             OutlinedButton(onClick = { permission.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)) }) {
