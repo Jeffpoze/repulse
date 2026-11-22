@@ -268,8 +268,14 @@ private fun MainPage(
                         Text(" ${bpm ?: "—"}", style = WatchNumber.copy(fontSize = 15.sp))
                     }
                     val weightKg by c.cardio.weight.collectAsStateWithLifecycle()
-                    val kcal = app.repulse.core.activity.strengthCalories(weightKg, ActiveTime.elapsedMs(s.clock, c.clock) / 1000)
-                    Text(elapsed + (kcal?.let { " · ${it.active} cal" } ?: ""), style = WatchNumber.copy(fontSize = 13.sp, color = if (paused) WearPalette.Muted else WearPalette.Lime))
+                    val measured by c.heartRate.calories.collectAsStateWithLifecycle()
+                    val seconds = ActiveTime.elapsedMs(s.clock, c.clock) / 1000
+                    // Health Services' measurement when it has one, otherwise the estimate.
+                    val kcal = app.repulse.core.activity.preferMeasured(
+                        measured?.takeIf { it.first == s.id }?.second, weightKg, seconds,
+                        app.repulse.core.activity.strengthCalories(weightKg, seconds),
+                    )
+                    Text(elapsed + (kcal?.let { " · " + (if (it.measured) "" else "~") + "${it.active} cal" } ?: ""), style = WatchNumber.copy(fontSize = 13.sp, color = if (paused) WearPalette.Muted else WearPalette.Lime))
                 }
                 if (e?.kind?.usesReps == true) {
                     RoundGlyphButton(Glyph.CHECK, "Log ${reps.value} reps", {

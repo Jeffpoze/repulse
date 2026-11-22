@@ -72,6 +72,10 @@ data class Snapshot(
     /** Title and paused state of the phone's live workout, so the watch can show and control it. */
     val liveTitle: String? = null,
     val livePaused: Boolean = false,
+    /** Calories the watch measured for finished workouts in [sessions]. */
+    val calories: List<CaloriesDto> = emptyList(),
+    /** Running calorie total the watch measures for the phone's live workout. */
+    val liveCalories: CaloriesDto? = null,
 ) : SyncMessage
 
 /** Sent after a snapshot has been applied and committed. */
@@ -140,6 +144,10 @@ data class SetRevisionDto(
 
 @Serializable
 data class HeartRateDto(val sessionId: String, val epochMs: Long, val bpm: Int)
+
+/** Total calories (including resting) that the watch measured during a workout. */
+@Serializable
+data class CaloriesDto(val sessionId: String, val totalKcal: Double)
 
 @Serializable
 data class TemplatesDto(

@@ -81,4 +81,21 @@ object Muscles {
     )
 
     fun of(id: ExerciseId): List<MuscleGroup> = byId[id.value].orEmpty()
+
+    /** Every body area [id] works. An exercise can belong to several (chest press: Chest, Shoulders, Arms). */
+    fun areasOf(id: ExerciseId): Set<BodyArea> = of(id).mapNotNullTo(linkedSetOf()) { BodyArea.of(it) }
+}
+
+/** Broad areas for choosing exercises, e.g. "chest day". Each groups one or more [MuscleGroup]s. */
+enum class BodyArea(val title: String, val muscles: Set<MuscleGroup>) {
+    CHEST("Chest", setOf(MuscleGroup.CHEST)),
+    BACK("Back", setOf(MuscleGroup.BACK)),
+    SHOULDERS("Shoulders", setOf(MuscleGroup.SHOULDERS)),
+    ARMS("Arms", setOf(MuscleGroup.BICEPS, MuscleGroup.TRICEPS)),
+    LEGS("Legs", setOf(MuscleGroup.GLUTES, MuscleGroup.QUADS, MuscleGroup.HAMSTRINGS, MuscleGroup.CALVES)),
+    CORE("Core", setOf(MuscleGroup.CORE));
+
+    companion object {
+        fun of(group: MuscleGroup): BodyArea? = entries.firstOrNull { group in it.muscles }
+    }
 }

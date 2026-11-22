@@ -49,10 +49,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.repulse.core.model.progress
 import app.repulse.core.model.restSecFor
+import app.repulse.core.model.BodyArea
 import app.repulse.core.model.Exercise
 import app.repulse.core.model.ExerciseId
 import app.repulse.core.model.ExerciseKind
 import app.repulse.core.model.Measurement
+import app.repulse.core.model.Muscles
 import app.repulse.core.model.Pr3000Station
 import app.repulse.core.model.PresetResult
 import app.repulse.core.model.RodId
@@ -91,7 +93,8 @@ fun Pr3000Screen(nav: Navigator) {
     var exerciseKey by rememberSaveable { mutableStateOf<String?>(null) }
     var stationKey by rememberSaveable { mutableStateOf<String?>(null) }
     var exerciseSearch by rememberSaveable { mutableStateOf("") }
-    var listMode by rememberSaveable { mutableStateOf(false) }
+    var view by rememberSaveable { mutableStateOf(VIEW_MACHINE) }
+    var areaKey by rememberSaveable { mutableStateOf<String?>(null) }
     var rodKeys by rememberSaveable { mutableStateOf(listOf<String>()) }
     var reps by rememberSaveable { mutableStateOf("") }
     var editing by remember { mutableStateOf<SetEntry?>(null) }
@@ -218,13 +221,42 @@ fun Pr3000Screen(nav: Navigator) {
             }
         }
 
-        // Choose by machine or by list: same actions, two presentations.
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = !listMode, onClick = { listMode = false }, label = { Text("Machine view") })
-            FilterChip(selected = listMode, onClick = { listMode = true }, label = { Text("Exercise list") })
+        // Choose by machine, body area or list: same actions, three presentations.
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = view == VIEW_MACHINE, onClick = { view = VIEW_MACHINE }, label = { Text("Machine view") })
+            FilterChip(selected = view == VIEW_AREA, onClick = { view = VIEW_AREA }, label = { Text("By body area") })
+            FilterChip(selected = view == VIEW_LIST, onClick = { view = VIEW_LIST }, label = { Text("Exercise list") })
         }
 
-        if (!listMode) {
+        if (view == VIEW_AREA) {
+            val area = areaKey?.let { runCatching { BodyArea.valueOf(it) }.getOrNull() }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (a in BodyArea.entries) {
+                    FilterChip(
+                        selected = a == area,
+                        onClick = { areaKey = a.name },
+                        label = { Text(a.title) },
+                        leadingIcon = if (a == area) {
+                            { Icon(Icons.Filled.Check, null, Modifier.size(FilterChipDefaults.IconSize)) }
+                        } else null,
+                    )
+                }
+            }
+            if (area == null) {
+                Hint("Pick an area to see only its exercises. An exercise that works several areas shows under each one.")
+            } else {
+                val here = (machine + offMachine).distinctBy { it.id }.filter { area in Muscles.areasOf(it.id) }
+                SectionTitle("${area.title} exercises")
+                if (here.isEmpty()) Hint("No ${area.title.lowercase()} exercises yet.")
+                Column(Modifier.selectableGroup()) {
+                    for (e in here) {
+                        val where = e.station?.let { "${stationNumber(it)}. ${it.title}" } ?: kindLabel(e)
+                        val also = (Muscles.areasOf(e.id) - area).joinToString { it.title }
+                        SelectRow(e.id == exercise?.id, e.name, if (also.isEmpty()) where else "$where · also $also", onClick = { choose(e) })
+                    }
+                }
+            }
+        } else if (view == VIEW_MACHINE) {
             val rest = active?.rest
             val resting = if (rest == null) false else {
                 val tick = rememberTicker()
@@ -343,7 +375,13 @@ fun Pr3000Screen(nav: Navigator) {
                 SetList(s.setsFor(exercise.id), onEdit = { editing = it }, onDelete = { deleting = it })
             }
         } else {
-            Hint(if (station == null) "Choose a station, then an exercise." else "Choose an exercise to record a set.")
+            Hint(
+                when {
+                    view == VIEW_AREA && areaKey == null -> "Choose a body area, then an exercise."
+                    view == VIEW_MACHINE && station == null -> "Choose a station, then an exercise."
+                    else -> "Choose an exercise to record a set."
+                },
+            )
         }
     }
 
@@ -368,6 +406,10 @@ fun Pr3000Screen(nav: Navigator) {
         }
     }
 }
+
+private const val VIEW_MACHINE = "machine"
+private const val VIEW_AREA = "area"
+private const val VIEW_LIST = "list"
 
 @Composable
 fun SelectRow(selected: Boolean, title: String, subtitle: String?, onClick: () -> Unit) {

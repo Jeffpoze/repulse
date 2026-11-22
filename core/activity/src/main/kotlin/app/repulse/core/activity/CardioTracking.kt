@@ -67,7 +67,8 @@ data class ShareLocation(val sessionId: SessionId, val latitude: Double, val lon
 const val REMOTE_OUTDOOR_WALK = "repulse.remote.outdoor_walk"
 
 data class CardioReading(val sessionId: SessionId, val meters: Double, val hasFix: Boolean, val steps: Long?)
-data class CalorieEstimate(val active: Int, val total: Int)
+/** [measured] is true when the numbers come from the watch's sensors rather than an estimate. */
+data class CalorieEstimate(val active: Int, val total: Int, val measured: Boolean = false)
 
 fun walkingCalories(weightKg: Double?, activeSeconds: Long, meters: Double): CalorieEstimate? {
     if (weightKg == null || !weightKg.isFinite() || weightKg !in 25.0..350.0 || activeSeconds <= 0 || meters <= 0) return null

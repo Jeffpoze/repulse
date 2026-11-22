@@ -12,6 +12,7 @@ import app.repulse.core.database.RoomEquipmentRepository
 import app.repulse.core.database.RoomSessionRepository
 import app.repulse.core.database.RoomSettingsRepository
 import app.repulse.core.database.RoomHeartRateRepository
+import app.repulse.core.database.MeasuredCaloriesStore
 import app.repulse.core.database.Seeder
 import app.repulse.core.database.SyncStore
 import app.repulse.core.lansync.PhoneSyncServer
@@ -52,6 +53,8 @@ class AppContainer(context: Context) {
     private val appContext = context.applicationContext
     val heartRates = RoomHeartRateRepository(database)
     val syncStore = SyncStore(database)
+    /** Calories the watch measured, for watch workouts and for phone workouts it tracked. */
+    val measuredCalories = MeasuredCaloriesStore(database)
     internal val backups = WorkoutBackups(appContext, syncStore)
     /** Home Wi-Fi sync with the paired watch (local network only). */
     val lastPhoneHeartRate = kotlinx.coroutines.flow.MutableStateFlow<Pair<String, app.repulse.core.model.HeartRateSample>?>(null)
@@ -86,6 +89,10 @@ class AppContainer(context: Context) {
                     }
                 }
             },
+            onLiveCalories = { kcal ->
+                val session = active.value
+                if (session != null && session.id.value == kcal.sessionId) measuredCalories.record(kcal.sessionId, kcal.totalKcal)
+            },
         )
     }
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -94,7 +101,7 @@ class AppContainer(context: Context) {
     val active: StateFlow<WorkoutSession?> = controller.active.stateIn(scope, SharingStarted.Eagerly, null)
     val cardio = CardioTracking(appContext, active, controller, clock)
     private val journalStore = JournalStore(database)
-    internal val journal = NutriJournalSync(appContext, journalStore, sessions, heartRates, cardio)
+    internal val journal = NutriJournalSync(appContext, journalStore, sessions, heartRates, cardio, measuredCalories)
     val exercises: StateFlow<List<Exercise>> = catalog.observeExercises().stateIn(scope, SharingStarted.Eagerly, emptyList())
     val routines: StateFlow<List<Routine>> = catalog.observeRoutines().stateIn(scope, SharingStarted.Eagerly, emptyList())
     val inventory: StateFlow<RodInventory> = equipment.observeInventory().stateIn(scope, SharingStarted.Eagerly, RodInventory(emptyList()))
@@ -113,6 +120,8 @@ class AppContainer(context: Context) {
 
     init {
         scope.launch { Seeder.ensureSeeded(database) }
+        // The watch uses the same body weight for its calorie numbers.
+        scope.launch { cardio.weight.collect { syncStore.shareBodyWeight(it) } }
         scope.launch {
             sessions.observeHistory().collect {
                 backups.save()

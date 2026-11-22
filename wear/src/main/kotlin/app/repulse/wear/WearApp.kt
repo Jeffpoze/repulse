@@ -117,7 +117,8 @@ fun WearApp() {
         heartPermissionGranted = granted[heartRatePermission()] == true
         if (heartPermissionGranted && active != null) WorkoutService.ensureRunning(context)
     }
-    val askForHeartRate = { permissions.launch(arrayOf(heartRatePermission(), Manifest.permission.POST_NOTIFICATIONS)) }
+    // Activity recognition lets Health Services measure calories alongside heart rate.
+    val askForHeartRate = { permissions.launch(arrayOf(heartRatePermission(), Manifest.permission.ACTIVITY_RECOGNITION, Manifest.permission.POST_NOTIFICATIONS)) }
     // Whenever a workout is open (including after the process was recreated), keep the service up.
     LaunchedEffect(active?.id) {
         if (active != null) {

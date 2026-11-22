@@ -176,6 +176,9 @@ abstract class KvDao {
     @Query("SELECT * FROM kv")
     abstract fun observeAll(): Flow<List<KvEntity>>
 
+    @Query("SELECT value FROM kv WHERE `key` = :key")
+    abstract fun observe(key: String): Flow<String?>
+
     @Upsert
     abstract suspend fun put(entity: KvEntity)
 }
