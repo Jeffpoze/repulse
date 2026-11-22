@@ -27,6 +27,32 @@ class MigrationTest {
 
     private fun open() = Room.databaseBuilder(context, RepulseDatabase::class.java, name).addMigrations(*ALL_MIGRATIONS).build()
 
+    @Test fun v3MigrationQueuesAndSuppressesWithoutDeletingHistory() = runTest {
+        var db = open()
+        Seeder.ensureSeeded(db)
+        val controller = WorkoutController(RoomSessionRepository(db), RoomCatalogRepository(db), AndroidWorkoutClock(context))
+        val session = controller.start("Migration fixture", null, listOf(Seed.Ids.WALL_PUSH_UP))
+        db.close()
+        SQLiteDatabase.openDatabase(context.getDatabasePath(name).path, null, SQLiteDatabase.OPEN_READWRITE).use { raw ->
+            raw.execSQL("DROP TRIGGER IF EXISTS nj_session_insert")
+            raw.execSQL("DROP TRIGGER IF EXISTS nj_session_update")
+            raw.execSQL("DROP TABLE nj_outbox")
+            raw.version = 3
+        }
+        db = open()
+        val resumed = WorkoutController(RoomSessionRepository(db), RoomCatalogRepository(db), AndroidWorkoutClock(context))
+        resumed.dispatch(session.id, WorkoutCommand.Finish)
+        val queue = db.journalOutboxDao()
+        val row = queue.pending().single()
+        assertEquals(session.id.value, row.sessionId)
+        queue.acknowledge(row.sessionId, row.updated - 1)
+        assertEquals(1, queue.pending().size)
+        queue.suppress(row.sessionId, row.updated + 1)
+        assertEquals(0, queue.pending().size)
+        assertEquals("FINISHED", RoomSessionRepository(db).session(session.id)?.status?.name)
+        db.close()
+    }
+
     @Test fun v1DatabaseKeepsDataAndGainsHeartRate() = runTest {
         context.deleteDatabase(name)
         // Build a database with real data, then turn it back into the v1 shape.
@@ -37,6 +63,9 @@ class MigrationTest {
         c.dispatch(s.id, WorkoutCommand.AddSet(SetId("a"), Seed.Ids.WALL_PUSH_UP, Measurement(reps = 12)))
         db.close()
         SQLiteDatabase.openDatabase(context.getDatabasePath(name).path, null, SQLiteDatabase.OPEN_READWRITE).use { raw ->
+            raw.execSQL("DROP TRIGGER IF EXISTS nj_session_insert")
+            raw.execSQL("DROP TRIGGER IF EXISTS nj_session_update")
+            raw.execSQL("DROP TABLE nj_outbox")
             raw.execSQL("DROP TABLE heart_rate_sample")
             // session_exercise exactly as Room created it before v3 (from schemas/2.json).
             raw.execSQL(

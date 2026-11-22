@@ -10,6 +10,11 @@ import app.repulse.mobile.ui.RepulseNav
 import app.repulse.mobile.ui.RepulseTheme
 
 class MainActivity : ComponentActivity() {
+    override fun onStart() {
+        super.onStart()
+        (application as RepulseApplication).container.journal.enqueue()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()

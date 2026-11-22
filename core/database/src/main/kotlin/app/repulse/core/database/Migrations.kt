@@ -22,4 +22,11 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
     }
 }
 
-val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
+val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS nj_outbox (sessionId TEXT NOT NULL PRIMARY KEY, updated INTEGER NOT NULL, pending INTEGER NOT NULL, suppressed INTEGER NOT NULL, wire TEXT)")
+        createJournalTriggers(db)
+    }
+}
+
+val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)

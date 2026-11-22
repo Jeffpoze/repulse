@@ -192,6 +192,7 @@ fun HomeScreen(nav: Navigator) {
                     ActionTile("Exercises", "${exercises.size} in catalog", onClick = { nav.go(Routes.CATALOG) }, modifier = Modifier.weight(1f))
                 }
                 ActionTile("Power Rods & settings", "Inventory, presets, rest timer, units", onClick = { nav.go(Routes.EQUIPMENT) }, modifier = Modifier.fillMaxWidth())
+                ActionTile("Connect NutriJournal", "Encrypted workout and weight sync", onClick = { nav.go(Routes.NUTRIJOURNAL) }, modifier = Modifier.fillMaxWidth())
                 ActionTile("Workout backups", "Automatic local copies and restore", onClick = { nav.go(Routes.BACKUP) }, modifier = Modifier.fillMaxWidth())
                 if (active != null) Hint("Finish the current workout to start another.")
 

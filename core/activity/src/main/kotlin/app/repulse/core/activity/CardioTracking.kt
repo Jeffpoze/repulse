@@ -93,14 +93,27 @@ class CardioTracking(
     val reading = _reading.asStateFlow()
     private val _shareLocation = MutableStateFlow<ShareLocation?>(null)
     val shareLocation = _shareLocation.asStateFlow()
-    private val _weight = MutableStateFlow(preferences.getString("weight_kg", null)?.toDoubleOrNull())
+    private var manualWeight = preferences.getString("weight_kg", null)?.toDoubleOrNull()
+    private var journalWeight: Double? = null
+    private val _weight = MutableStateFlow(manualWeight)
     val weight = _weight.asStateFlow()
     val walkPrompts = WalkPrompts(context, active)
 
+    @Synchronized
+    fun hasManualWeight() = manualWeight != null
+
+    @Synchronized
+    fun setJournalWeight(kg: Double?) {
+        journalWeight = kg
+        _weight.value = manualWeight ?: journalWeight
+    }
+
+    @Synchronized
     fun setWeight(kg: Double?) {
         if (kg != null && (!kg.isFinite() || kg !in 25.0..350.0)) return
         preferences.edit().putString("weight_kg", kg?.toString()).apply()
-        _weight.value = kg
+        manualWeight = kg
+        _weight.value = manualWeight ?: journalWeight
     }
 
     fun meters(id: SessionId): Double = if (preferences.getString("workout", null) == id.value) {

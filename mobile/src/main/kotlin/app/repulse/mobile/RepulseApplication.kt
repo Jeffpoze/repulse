@@ -1,6 +1,7 @@
 package app.repulse.mobile
 
 import android.app.Application
+import app.repulse.core.database.JournalStore
 import app.repulse.core.activity.CardioHost
 import app.repulse.core.activity.CardioTracking
 import android.content.Context
@@ -92,6 +93,8 @@ class AppContainer(context: Context) {
     // Shared, app-lifetime streams so screens never re-subscribe on recomposition.
     val active: StateFlow<WorkoutSession?> = controller.active.stateIn(scope, SharingStarted.Eagerly, null)
     val cardio = CardioTracking(appContext, active, controller, clock)
+    private val journalStore = JournalStore(database)
+    internal val journal = NutriJournalSync(appContext, journalStore, sessions, heartRates, cardio)
     val exercises: StateFlow<List<Exercise>> = catalog.observeExercises().stateIn(scope, SharingStarted.Eagerly, emptyList())
     val routines: StateFlow<List<Routine>> = catalog.observeRoutines().stateIn(scope, SharingStarted.Eagerly, emptyList())
     val inventory: StateFlow<RodInventory> = equipment.observeInventory().stateIn(scope, SharingStarted.Eagerly, RodInventory(emptyList()))
@@ -113,6 +116,15 @@ class AppContainer(context: Context) {
         scope.launch {
             sessions.observeHistory().collect {
                 backups.save()
+            }
+        }
+        scope.launch {
+            journal.initialize()
+            var previous = emptyMap<String, Long>()
+            journalStore.outbox.observePending().collect { rows ->
+                val pending = rows.associate { it.sessionId to it.updated }
+                if (pending.any { (id, revision) -> previous[id] != revision }) journal.enqueue()
+                previous = pending
             }
         }
         sync.start()

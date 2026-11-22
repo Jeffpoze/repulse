@@ -1,0 +1,202 @@
+{
+  "secret": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31
+  ],
+  "code": "NJ1-AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+  "keys": {
+    "vault": "753fa54a26429707413f17a630423532",
+    "token": "612955a4e416f00990050b6959f3f535a0ae2ce6b76d9e4aea8b1a45110c4cc4",
+    "enc": "a2ba310783678174ab5abb21fe23c1d950738c7f906d71dcdf72484c67a66207",
+    "ids": "6c6fbcfbf370e404e9a237053480824abc2a32c893c02a3c6e24e096cfe51a64"
+  },
+  "records": [
+    {
+      "nonce": [
+        32,
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55
+      ],
+      "change": {
+        "kind": "workout",
+        "id": "repulse-example-session",
+        "updated": 1795188600000,
+        "deleted": false,
+        "body": {
+          "id": "repulse-example-session",
+          "day": "2026-11-20",
+          "kind": "walk",
+          "name": "Outdoor walk",
+          "source": "REPULSE",
+          "startedAt": "2026-11-20T15:00:00Z",
+          "startOffsetSeconds": -18000,
+          "endedAt": "2026-11-20T15:30:00Z",
+          "finishedAt": "2026-11-20T15:30:00Z",
+          "minutes": 29,
+          "activeSeconds": 1740,
+          "activeCalories": 112,
+          "totalCalories": 151,
+          "avgHeartRate": 108,
+          "maxHeartRate": 126,
+          "distance": 2.42,
+          "unit": "km",
+          "steps": 3125,
+          "exercises": [],
+          "notes": "",
+          "v": 1
+        }
+      },
+      "item": {
+        "id": "e2f65eb9a90b6b71f654e1fe4747a7564bcbd2eb",
+        "updated": 1795188600000,
+        "deleted": 0,
+        "data": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3T9k5Xkaup4jFUfj3CrBEQfTLPaK9PUjzg1q0derWsOGTNVgirOzcrhH01kgHb8hlrD5RIwqrGVNNPJzw4qnE1iM_RLjfeieC6qlBVyOnUn3QkDPkltblgU8EY8xISXl_psGBZAJc1bHJidsmYOZAY7QdkAzm2cNtjTPpVfDxsfQCN92iGqpXN81bjZS7sRQW4gJDJkhaRXD-XZrHA4IbojZFUn29sK1u0qBIx6dIOUbujIPQUL7052qUUKNrY9kq3kk5fx3GYquJR7pQIZfKirEx4QJVbDnMKxG5CPR_3RrAb-ViIzLdIfHc8knRRPHIpQZ2vJfDyNko4ek9mSLV8AIrJ4d7pvgj07laO-40mbvfKspSaat0EdAa38mUsAXNyMzp0YnzrTSuKKJxmRi-vgJgt4hMjKVh-JZ636P06vnegxPbNTQBsUG58OAcOGw3xK-wUDOFhGBKwYNqjQZFTgmLuTk7J1ioUyAXC7Nrr8QksZ_jCuvbscBQefQfaWbbX8TdQF4Yv6C-JasRSPY3Q_7UNpmFotY-JjZvGzsz56sQlV-iF668xxu4906l7b92V0GUvjncg-O3YRXGcO6Waopq1Zaat_rIEMC1hvA9Q9ceh4E7avkPRB_APTdB_Z3y7dWNdbRHZplrDD-q_FcNttU"
+      }
+    },
+    {
+      "nonce": [
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71,
+        72,
+        73,
+        74,
+        75,
+        76,
+        77,
+        78,
+        79
+      ],
+      "change": {
+        "kind": "workout",
+        "id": "repulse-example-session",
+        "updated": 1795188600001,
+        "deleted": true,
+        "body": null
+      },
+      "item": {
+        "id": "e2f65eb9a90b6b71f654e1fe4747a7564bcbd2eb",
+        "updated": 1795188600001,
+        "deleted": 1,
+        "data": "ODk6Ozw9Pj9AQUJDREVGR0hJSktMTU5PnqbhQBiIxcGqgFxp4jWIG0mdNEC6CTiLjrG0jiPQ8TnIXBnGlnURure89-6VrxYfbfOHzRnbq85YZ-q1kJgm2cIcDMvz_T3RDWWK-N4"
+      }
+    },
+    {
+      "nonce": [
+        80,
+        81,
+        82,
+        83,
+        84,
+        85,
+        86,
+        87,
+        88,
+        89,
+        90,
+        91,
+        92,
+        93,
+        94,
+        95,
+        96,
+        97,
+        98,
+        99,
+        100,
+        101,
+        102,
+        103
+      ],
+      "change": {
+        "kind": "health",
+        "id": "weight|2026-11-20",
+        "updated": 1795188600002,
+        "deleted": false,
+        "body": [
+          {
+            "id": "test-weight",
+            "type": "weight",
+            "value": 178.4,
+            "unit": "lb",
+            "start": "2026-11-20T15:30:00Z",
+            "end": "2026-11-20T15:30:00Z",
+            "day": "2026-11-20",
+            "source": "Test",
+            "bundle": "example.synthetic"
+          }
+        ]
+      },
+      "item": {
+        "id": "6f1c4ed6603b9cbbb7c3fa1a0e1c6dc553cf7f48",
+        "updated": 1795188600002,
+        "deleted": 0,
+        "data": "UFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnl-raUTZi_biBbDCjBIcJ4cjh_YsL9ax6FQSxR-mcD9fMRlJHmq75OISkypUOBgiMeR1mH15dv4ngb1jweFy8M7soBnj33ysgdvvhBDIngJRAvSNR20pXxNJOBgGqoVen0Rop1XTz9b-PAR6VX0Ynw2Pgo-b0s7JqxBma_XZtIn3sJ0WnL1q8l81UgBYkuWT_3G0wwivX_lR6T41k0P_mV6XaabMLxFTKWn8sxcT_MMLSNbtPh7AH8GA0m35b2LIbq8y1Hznc8SlZnkFOP2Eni8h36ulOo66gGA3lQISAElbKVw2IDBxqYLV85JBiUeo2uk2lUUMK4ylRSnHugPA"
+      }
+    }
+  ]
+}

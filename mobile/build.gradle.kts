@@ -61,6 +61,9 @@ kotlin {
 }
 
 dependencies {
+    implementation(project(":core:nj-sync"))
+    implementation("androidx.work:work-runtime-ktx:2.11.2")
+    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
     implementation(project(":core:activity"))
     implementation(project(":core:lan-sync"))
     implementation(libs.androidx.core.ktx)
