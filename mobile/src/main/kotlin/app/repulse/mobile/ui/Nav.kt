@@ -195,15 +195,4 @@ private fun FloatingTabBar(route: String, nav: Navigator) {
     }
 }
 
-@Composable
-private fun ProgressScreen(nav: Navigator) {
-    val c = LocalContainer.current
-    val insights by c.insights.collectAsStateWithLifecycle()
-    val exercises by c.exercises.collectAsStateWithLifecycle()
-    RepulseScaffold(title = "Progress", onBack = null) {
-        ProgressPanel(insights, exercises)
-        androidx.compose.material3.OutlinedButton(onClick = { nav.go(Routes.HISTORY) }, modifier = Modifier.fillMaxWidth()) { Text("All workouts") }
-    }
-}
-
 private fun mutableStateOfList() = androidx.compose.runtime.mutableStateOf(listOf(Routes.HOME))
