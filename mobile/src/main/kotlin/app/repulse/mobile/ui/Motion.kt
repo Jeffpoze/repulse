@@ -18,6 +18,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -153,14 +154,21 @@ fun ActivityCard(
     subtitle: String?,
     onPlay: () -> Unit,
     playEnabled: Boolean = true,
+    live: LiveCard? = null,
     content: @Composable () -> Unit = {},
 ) {
     val scheme = MaterialTheme.colorScheme
+    val border by animateColorAsState(if (live != null) scheme.primary.copy(alpha = .6f) else Color.Transparent, label = "liveBorder")
     Column(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(30.dp))
-            .background(Brush.verticalGradient(listOf(scheme.surfaceContainerHigh, scheme.surfaceContainer)))
+            .background(
+                if (live != null) Brush.verticalGradient(listOf(scheme.primaryContainer, scheme.surfaceContainer))
+                else Brush.verticalGradient(listOf(scheme.surfaceContainerHigh, scheme.surfaceContainer)),
+            )
+            .border(1.5.dp, border, RoundedCornerShape(30.dp))
+            .then(if (live != null) Modifier.pressable(onClick = live.onOpen) else Modifier)
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -168,13 +176,39 @@ fun ActivityCard(
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 GlyphIcon(glyph, scheme.primary, 44.dp)
                 Text(title, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold))
-                subtitle?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant) }
+                if (live != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (!live.paused) LiveDot()
+                        Text(if (live.paused) "PAUSED" else "LIVE", style = MaterialTheme.typography.labelSmall, color = scheme.primary)
+                        Text(live.elapsed, style = NumberStyle.copy(fontSize = 22.sp), color = scheme.primary)
+                    }
+                    live.detail?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant) }
+                } else {
+                    subtitle?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant) }
+                }
             }
-            PlayButton(onPlay, playEnabled, description = "Start $title")
+            if (live != null) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    CircleButton(if (live.paused) Glyph.PLAY else Glyph.PAUSE, if (live.paused) "Resume $title" else "Pause $title", live.onPauseResume, size = 56.dp, tint = scheme.primary)
+                    CircleButton(Glyph.CLOSE, "End $title", live.onEnd, size = 56.dp, tint = scheme.error)
+                }
+            } else {
+                PlayButton(onPlay, playEnabled, description = "Start $title")
+            }
         }
-        content()
+        if (live == null) content() else Text("Tap to open the live workout", style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
     }
 }
+
+/** Live state shown on the card of the workout that's running. */
+data class LiveCard(
+    val elapsed: String,
+    val paused: Boolean,
+    val detail: String?,
+    val onPauseResume: () -> Unit,
+    val onEnd: () -> Unit,
+    val onOpen: () -> Unit,
+)
 
 /**
  * Full-screen "Ready → 3 → 2 → 1" countdown with a gradient ring that sweeps closed. Tap to

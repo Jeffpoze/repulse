@@ -101,6 +101,20 @@ fun SessionDetailScreen(nav: Navigator, id: SessionId) {
             StatTile(formatDuration(s.clock.accumulatedMs / 1000), null, "Active time", Modifier.weight(1f))
             StatTile(s.endedAt?.let { formatDuration(Duration.between(s.startedAt, it).seconds) } ?: "–", null, "Elapsed time", Modifier.weight(1f))
         }
+        // Calorie estimate from body weight, active time and activity type.
+        val weightKg by c.cardio.weight.collectAsStateWithLifecycle()
+        val activeSec = s.clock.accumulatedMs / 1000
+        val kcal = when (app.repulse.core.activity.OutdoorActivity.of(s)) {
+            app.repulse.core.activity.OutdoorActivity.WALK -> app.repulse.core.activity.walkingCalories(weightKg, activeSec, c.cardio.meters(s.id))
+            app.repulse.core.activity.OutdoorActivity.RUN -> app.repulse.core.activity.strengthCalories(weightKg, activeSec, 9.8)
+            app.repulse.core.activity.OutdoorActivity.CYCLE -> app.repulse.core.activity.strengthCalories(weightKg, activeSec, 7.5)
+            null -> app.repulse.core.activity.strengthCalories(weightKg, activeSec)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StatTile(kcal?.active?.toString() ?: "—", "cal", "Active calories", Modifier.weight(1f))
+            StatTile(kcal?.total?.toString() ?: "—", "cal", "Total calories", Modifier.weight(1f))
+        }
+        if (kcal == null) Hint("Set your weight during a workout to see calorie estimates.")
         val samples by remember(s.id) { c.heartRates.observeSamples(s.id) }
             .collectAsStateWithLifecycle(initialValue = emptyList())
         HeartRate.summarize(samples.map { HeartRateSample(Instant.ofEpochMilli(it.epochMs), it.bpm) })?.let { h ->

@@ -34,6 +34,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.repulse.core.workout.WorkoutCommand
+import app.repulse.core.activity.OutdoorActivity
 import app.repulse.core.activity.REMOTE_OUTDOOR_WALK
 import app.repulse.core.lansync.SyncStatus
 import app.repulse.core.model.ExerciseId
@@ -79,26 +81,29 @@ internal fun WorkoutChoices(nav: Navigator) {
         ) {
             Text("Workout", style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Black), modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
 
-            active?.let { s ->
-                rememberTicker(1000)
-                Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(scheme.primaryContainer)
-                        .pressable { nav.go(if (s.routineId == Seed.Ids.PR3000_ROUTINE) Routes.PR3000 else Routes.WORKOUT) }
-                        .padding(18.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    if (s.status == SessionStatus.ACTIVE) LiveDot()
-                    Column(Modifier.weight(1f)) {
-                        Text(s.title, style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            (if (s.status == SessionStatus.PAUSED) "Paused · " else "") + formatDuration(ActiveTime.elapsedMs(s.clock, c.clock) / 1000),
-                            style = NumberStyle.copy(fontSize = MaterialTheme.typography.titleLarge.fontSize),
-                            color = scheme.primary,
-                        )
-                    }
-                    Text("Resume", style = MaterialTheme.typography.titleSmall, color = scheme.primary)
-                }
+            // The running workout shows on its own card with Pause and End instead of Play.
+            var confirmEnd by remember { mutableStateOf(false) }
+            val running = active
+            if (running != null) rememberTicker(1000)
+            fun live(kind: String): LiveCard? {
+                val s = running ?: return null
+                if (cardKind(s) != kind) return null
+                val paused = s.status == SessionStatus.PAUSED
+                return LiveCard(
+                    elapsed = formatDuration(ActiveTime.elapsedMs(s.clock, c.clock) / 1000),
+                    paused = paused,
+                    detail = if (OutdoorActivity.of(s) != null) null else "${s.liveSets.size} sets" + (s.currentExerciseId?.let { id -> c.exercises.value.firstOrNull { it.id == id }?.name?.let { " · $it" } } ?: ""),
+                    onPauseResume = { scope.launch { c.controller.dispatch(s.id, if (paused) WorkoutCommand.Resume else WorkoutCommand.Pause) } },
+                    onEnd = { confirmEnd = true },
+                    onOpen = { nav.go(if (s.routineId != null) Routes.PR3000 else Routes.WORKOUT) },
+                )
+            }
+            if (confirmEnd && running != null) {
+                ConfirmDialog(
+                    "End workout?", "${running.title} · ${running.liveSets.size} sets", "End workout",
+                    onConfirm = { scope.launch { c.cardio.finish(running); nav.go(Routes.session(running.id)) } },
+                    onDismiss = { confirmEnd = false },
+                )
             }
 
             // Bowflex: a saved routine, pick on the machine, or start the routine on the watch.
@@ -122,6 +127,7 @@ internal fun WorkoutChoices(nav: Navigator) {
                     }
                 },
                 playEnabled = bowflexMode == 1 || (idle && (bowflexMode != 3 || watch != null)),
+                live = live("bowflex"),
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OptionTile("Full Body", bowflexMode == 0, { bowflexMode = 0 }, Modifier.weight(1f), "routine")
@@ -133,8 +139,8 @@ internal fun WorkoutChoices(nav: Navigator) {
                 }
             }
 
-            StrengthCard(Glyph.PUSH_UP, "Push-ups", Seed.Ids.PUSH_UP, idle, ::startAfterCountdown, nav)
-            StrengthCard(Glyph.WALL_PUSH_UP, "Wall push-ups", Seed.Ids.WALL_PUSH_UP, idle, ::startAfterCountdown, nav)
+            StrengthCard(Glyph.PUSH_UP, "Push-ups", Seed.Ids.PUSH_UP, idle, ::startAfterCountdown, nav, live("Push-ups"))
+            StrengthCard(Glyph.WALL_PUSH_UP, "Wall push-ups", Seed.Ids.WALL_PUSH_UP, idle, ::startAfterCountdown, nav, live("Wall push-ups"))
 
             // Outdoor walk on this phone or on the watch.
             var walkOnWatch by rememberSaveable { mutableStateOf(false) }
@@ -148,6 +154,7 @@ internal fun WorkoutChoices(nav: Navigator) {
                     }
                 },
                 playEnabled = idle && (!walkOnWatch || watch != null),
+                live = live("walk"),
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OptionTile("This phone", !walkOnWatch, { walkOnWatch = false }, Modifier.weight(1f), "GPS")
@@ -160,15 +167,15 @@ internal fun WorkoutChoices(nav: Navigator) {
 
             ActivityCard(Glyph.RUN, "Outdoor run", "GPS distance and pace", onPlay = {
                 startAfterCountdown("Outdoor run", Glyph.RUN) { c.controller.start("Outdoor run", null, listOf(ExerciseId("ex.cardio.run"))); nav.replace(Routes.WORKOUT) }
-            }, playEnabled = idle)
+            }, playEnabled = idle, live = live("run"))
 
             ActivityCard(Glyph.CYCLE, "Outdoor cycle", "GPS distance and speed", onPlay = {
                 startAfterCountdown("Outdoor cycle", Glyph.CYCLE) { c.controller.start("Outdoor cycle", null, listOf(ExerciseId("ex.cardio.cycle"))); nav.replace(Routes.WORKOUT) }
-            }, playEnabled = idle)
+            }, playEnabled = idle, live = live("cycle"))
 
             ActivityCard(Glyph.CUSTOM, "Custom workout", "Any exercises, your routines", onPlay = {
                 scope.launch { c.controller.start("Workout", null, emptyList()); nav.go(Routes.WORKOUT) }
-            }, playEnabled = idle) {
+            }, playEnabled = idle, live = live("custom")) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OptionTile("Routines", false, { nav.go(Routes.ROUTINES) }, Modifier.weight(1f), "start or edit")
                     OptionTile("Exercises", false, { nav.go(Routes.CATALOG) }, Modifier.weight(1f), "catalog")
@@ -201,6 +208,7 @@ private fun StrengthCard(
     idle: Boolean,
     start: (String, Glyph, suspend () -> Unit) -> Unit,
     nav: Navigator,
+    live: LiveCard? = null,
 ) {
     val c = LocalContainer.current
     var sets by rememberSaveable(title) { mutableStateOf(3) }
@@ -211,11 +219,24 @@ private fun StrengthCard(
             c.controller.startWith(title, null, listOf(SessionExercise(exercise, targetSets = sets, targetReps = reps, restSec = rest)))
             nav.replace(Routes.WORKOUT)
         }
-    }, playEnabled = idle) {
+    }, playEnabled = idle, live = live) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OptionTile("$sets", true, { sets = SET_CHOICES.after(sets) }, Modifier.weight(1f), "sets")
             OptionTile("$reps", true, { reps = REP_CHOICES.after(reps) }, Modifier.weight(1f), "reps")
             OptionTile("${rest}s", true, { rest = REST_CHOICES.after(rest) }, Modifier.weight(1f), "rest")
         }
+    }
+}
+
+/** Which Workout-tab card a running session belongs to. */
+private fun cardKind(s: app.repulse.core.model.WorkoutSession): String = when (OutdoorActivity.of(s)) {
+    OutdoorActivity.WALK -> "walk"
+    OutdoorActivity.RUN -> "run"
+    OutdoorActivity.CYCLE -> "cycle"
+    null -> when {
+        s.routineId == Seed.Ids.PR3000_ROUTINE || s.routineId == Seed.Ids.PR3000_80_ROUTINE || s.title.contains("Bowflex", true) -> "bowflex"
+        s.title == "Push-ups" -> "Push-ups"
+        s.title == "Wall push-ups" -> "Wall push-ups"
+        else -> "custom"
     }
 }
