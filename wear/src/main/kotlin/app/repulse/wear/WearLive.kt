@@ -139,7 +139,8 @@ internal fun LiveWorkoutPages(
             when (page) {
                 0 -> ControlsPage(s, onExercises, onFinish, onEnableHeartRate)
                 1 -> MainPage(s, rods, reps, onRods, onExercises, pageVisible = pager.currentPage == 1)
-                2 -> EnergyTile(s)
+                // Outdoor workouts get their route instead; it shows calories too.
+                2 -> if (OutdoorActivity.of(s) != null) RouteTile(s) else EnergyTile(s)
                 else -> HeartTile(s)
             }
         }

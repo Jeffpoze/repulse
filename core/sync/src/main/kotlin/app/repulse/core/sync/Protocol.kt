@@ -76,6 +76,8 @@ data class Snapshot(
     val calories: List<CaloriesDto> = emptyList(),
     /** Running calorie total the watch measures for the phone's live workout. */
     val liveCalories: CaloriesDto? = null,
+    /** GPS route points of finished outdoor workouts in [sessions]. Older peers ignore this field. */
+    val route: List<RoutePointDto> = emptyList(),
 ) : SyncMessage
 
 /** Sent after a snapshot has been applied and committed. */
@@ -144,6 +146,17 @@ data class SetRevisionDto(
 
 @Serializable
 data class HeartRateDto(val sessionId: String, val epochMs: Long, val bpm: Int)
+
+/** One GPS fix of a finished outdoor workout's route. */
+@Serializable
+data class RoutePointDto(
+    val sessionId: String,
+    val epochMs: Long,
+    val lat: Double,
+    val lon: Double,
+    val acc: Float,
+    val alt: Double? = null,
+)
 
 /** Total calories (including resting) that the watch measured during a workout. */
 @Serializable

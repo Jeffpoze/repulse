@@ -114,7 +114,7 @@ fun SessionDetailScreen(nav: Navigator, id: SessionId) {
         val weightKg by c.cardio.weight.collectAsStateWithLifecycle()
         val activeSec = s.clock.accumulatedMs / 1000
         val measuredKcal by remember(s.id) { c.measuredCalories.observe(s.id.value) }.collectAsStateWithLifecycle(initialValue = null)
-        val kcal = app.repulse.core.activity.preferMeasured(measuredKcal, weightKg, activeSec, estimatedCalories(s, weightKg, activeSec, c.cardio.meters(s.id)))
+        val kcal = app.repulse.core.activity.preferMeasured(measuredKcal, weightKg, activeSec, estimatedCalories(s, weightKg, activeSec, c.cardio.distanceFor(s)))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             StatTile(kcal?.active?.toString() ?: "—", "cal", calorieLabel("Active calories", kcal), Modifier.weight(1f))
             StatTile(kcal?.total?.toString() ?: "—", "cal", calorieLabel("Total calories", kcal), Modifier.weight(1f))
@@ -131,6 +131,9 @@ fun SessionDetailScreen(nav: Navigator, id: SessionId) {
             HeartRateChart(samples)
             Hint("From the watch (${h.count} readings).")
         }
+
+        // The GPS route on a map, with splits and GPX export (outdoor workouts that recorded one).
+        if (app.repulse.core.activity.OutdoorActivity.of(s) != null) RouteCard(s)
 
         app.repulse.core.activity.OutdoorActivity.of(s)?.let { type ->
             val segments = s.setsFor(type.exerciseId)

@@ -198,6 +198,18 @@ abstract class HeartRateDao {
     abstract suspend fun deleteFor(sessionId: String)
 }
 
+@Dao
+abstract class RouteDao {
+    @Query("SELECT * FROM route_point WHERE sessionId = :sessionId ORDER BY epochMs")
+    abstract fun observe(sessionId: String): kotlinx.coroutines.flow.Flow<List<RoutePointEntity>>
+
+    @Query("SELECT * FROM route_point WHERE sessionId = :sessionId ORDER BY epochMs")
+    abstract suspend fun points(sessionId: String): List<RoutePointEntity>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    abstract suspend fun insert(items: List<RoutePointEntity>)
+}
+
 /** Read and write access used only by sync. Shareable sessions are finished or deleted ones. */
 @Dao
 abstract class SyncDao {
@@ -212,6 +224,13 @@ abstract class SyncDao {
 
     @Query("SELECT h.* FROM heart_rate_sample h JOIN session s ON s.id = h.sessionId WHERE s.status IN ('FINISHED', 'DELETED')")
     abstract suspend fun shareableHeartRate(): List<HeartRateSampleEntity>
+
+    /** Routes of finished workouts only: a deleted workout's route stays on the device that has it. */
+    @Query("SELECT r.* FROM route_point r JOIN session s ON s.id = r.sessionId WHERE s.status = 'FINISHED'")
+    abstract suspend fun shareableRoute(): List<RoutePointEntity>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    abstract suspend fun insertRoute(items: List<RoutePointEntity>)
 
     @Query("SELECT * FROM routine")
     abstract suspend fun allRoutines(): List<RoutineEntity>

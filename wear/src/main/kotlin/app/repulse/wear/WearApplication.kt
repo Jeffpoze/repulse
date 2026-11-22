@@ -49,7 +49,9 @@ class WearContainer(context: Context) {
 
     // Shared, app-lifetime streams so screens never re-subscribe on recomposition.
     val active: StateFlow<WorkoutSession?> = controller.active.stateIn(scope, SharingStarted.Eagerly, null)
-    val cardio = CardioTracking(context.applicationContext, active, controller, clock)
+    /** GPS routes of outdoor workouts recorded on the watch; synced to the phone when finished. */
+    val routes = app.repulse.core.database.RoomRouteRepository(database)
+    val cardio = CardioTracking(context.applicationContext, active, controller, clock) { id, point -> scope.launch { routes.add(id, listOf(point)) } }
     val exercises: StateFlow<List<Exercise>> = catalog.observeExercises().stateIn(scope, SharingStarted.Eagerly, emptyList())
     val routines: StateFlow<List<Routine>> = catalog.observeRoutines().stateIn(scope, SharingStarted.Eagerly, emptyList())
     val inventory: StateFlow<RodInventory> = equipment.observeInventory().stateIn(scope, SharingStarted.Eagerly, RodInventory(emptyList()))
