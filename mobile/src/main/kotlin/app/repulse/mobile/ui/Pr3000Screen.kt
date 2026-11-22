@@ -246,13 +246,23 @@ fun Pr3000Screen(nav: Navigator) {
                 Hint("Pick an area to see only its exercises. An exercise that works several areas shows under each one.")
             } else {
                 val here = (machine + offMachine).distinctBy { it.id }.filter { area in Muscles.areasOf(it.id) }
-                SectionTitle("${area.title} exercises")
-                if (here.isEmpty()) Hint("No ${area.title.lowercase()} exercises yet.")
-                Column(Modifier.selectableGroup()) {
-                    for (e in here) {
-                        val where = e.station?.let { "${stationNumber(it)}. ${it.title}" } ?: kindLabel(e)
-                        val also = (Muscles.areasOf(e.id) - area).joinToString { it.title }
-                        SelectRow(e.id == exercise?.id, e.name, if (also.isEmpty()) where else "$where · also $also", onClick = { choose(e) })
+                if (here.isEmpty()) {
+                    Hint("No ${area.title.lowercase()} exercises yet.")
+                } else {
+                    // Scroll wheel of this area's exercises; the one in the middle is chosen.
+                    Panel {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("${area.title} exercise", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                            Tag(exercise?.takeIf { area in Muscles.areasOf(it.id) }?.name ?: "Scroll to choose", accent = true)
+                        }
+                        androidx.compose.runtime.key(area) {
+                            ExerciseWheel(here, exercise?.id, onSelect = ::choose)
+                        }
+                        exercise?.takeIf { e -> here.any { it.id == e.id } }?.let { e ->
+                            val where = e.station?.let { "${stationNumber(it)}. ${it.title}" } ?: kindLabel(e)
+                            val also = (Muscles.areasOf(e.id) - area).joinToString { it.title }
+                            Hint(if (also.isEmpty()) where else "$where · also works $also")
+                        }
                     }
                 }
             }
