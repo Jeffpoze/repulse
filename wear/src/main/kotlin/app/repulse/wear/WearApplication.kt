@@ -66,8 +66,12 @@ class WearContainer(context: Context) {
     val syncStore = SyncStore(database)
 
     /** Home Wi-Fi sync with the paired phone. The phone can start a routine here. */
+    /** Wrist rep counting (beta), shared by the watch's workout screens. */
+    internal val reps = RepCounting(appContext)
+
     val sync = WatchSyncClient(
         appContext, syncStore, scope,
+        liveReps = { id -> id?.let { reps.countFor(it)?.let { n -> app.repulse.core.sync.LiveRepsDto(id, n) } } },
         liveHeartRate = { id ->
             if (id == null || active.value != null) null else {
                 app.repulse.core.model.HeartRate.current(heartRate.last.value, java.time.Instant.now())?.let { bpm ->
@@ -96,6 +100,12 @@ class WearContainer(context: Context) {
         scope.launch { Seeder.ensureSeeded(database) }
         // Body weight from the phone (NutriJournal's or set there by hand). A weight set on the watch still wins.
         scope.launch { syncStore.observeBodyWeight().collect { cardio.setJournalWeight(it) } }
+    }
+
+    /** One short buzz per second of the 5-4-3-2-1 before a rest ends (a little longer on 1). */
+    fun vibrateTick(n: Int) {
+        appContext.getSystemService(VibratorManager::class.java)?.defaultVibrator
+            ?.vibrate(VibrationEffect.createOneShot(if (n == 1) 140L else 70L, VibrationEffect.DEFAULT_AMPLITUDE))
     }
 
     fun vibrateRestDone() {

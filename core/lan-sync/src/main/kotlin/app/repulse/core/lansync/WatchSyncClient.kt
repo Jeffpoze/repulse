@@ -52,6 +52,8 @@ class WatchSyncClient(
     private val liveHeartRate: (String?) -> app.repulse.core.sync.HeartRateDto? = { null },
     /** The watch's calorie total for the phone's live workout [String], if it measures one. */
     private val liveCalories: (String?) -> app.repulse.core.sync.CaloriesDto? = { null },
+    /** Reps the watch is counting for the phone's live workout [String], if any. */
+    private val liveReps: (String?) -> app.repulse.core.sync.LiveRepsDto? = { null },
     private val startRoutine: suspend (routineId: String) -> String?,
 ) {
     private val _status = MutableStateFlow<SyncStatus>(SyncStatus.NotPaired)
@@ -64,7 +66,23 @@ class WatchSyncClient(
     val phoneWorkout: StateFlow<String?> = _phoneWorkout
 
     /** The phone's live workout as the watch should show it, or null. */
-    data class PhoneLive(val sessionId: String, val title: String, val paused: Boolean)
+    data class PhoneLive(
+        val sessionId: String,
+        val title: String,
+        val paused: Boolean,
+        /** The phone's running time when received, and when (SystemClock.elapsedRealtime). */
+        val elapsedMs: Long? = null,
+        val receivedAtElapsed: Long = android.os.SystemClock.elapsedRealtime(),
+        /** When the phone's rest ends (wall clock) and how long it is. */
+        val restEndMs: Long? = null,
+        val restSec: Int? = null,
+        val set: String? = null,
+    ) {
+        /** The phone workout's running time now. */
+        fun elapsedNow(): Long? = elapsedMs?.let { if (paused) it else it + (android.os.SystemClock.elapsedRealtime() - receivedAtElapsed) }
+
+        fun restRemainingMs(): Long? = restEndMs?.let { (it - System.currentTimeMillis()).coerceAtLeast(0) }?.takeIf { it > 0 }
+    }
     private val _phoneLive = MutableStateFlow<PhoneLive?>(null)
     val phoneLive: StateFlow<PhoneLive?> = _phoneLive
 
@@ -211,7 +229,9 @@ class WatchSyncClient(
                 when (val msg = runInterruptible { channel.receive() }) {
                     is Snapshot -> {
                         _phoneWorkout.value = msg.liveWorkout
-                        _phoneLive.value = msg.liveWorkout?.let { PhoneLive(it, msg.liveTitle ?: "Phone workout", msg.livePaused) }
+                        _phoneLive.value = msg.liveWorkout?.let {
+                            PhoneLive(it, msg.liveTitle ?: "Phone workout", msg.livePaused, msg.liveElapsedMs, restEndMs = msg.liveRestEndMs, restSec = msg.liveRestSec, set = msg.liveSet)
+                        }
                         if (msg.liveOnly) continue
                         val result = store.apply(msg, acceptTemplates = true)
                         channel.send(Ack(result.sessions, result.setRevisions))
@@ -238,13 +258,14 @@ class WatchSyncClient(
                 val now = android.os.SystemClock.elapsedRealtime()
                 val sample = liveHeartRate(_phoneWorkout.value)
                 val kcal = liveCalories(_phoneWorkout.value)
+                val reps = liveReps(_phoneWorkout.value)
                 if (forceFullSync || now - lastFullSync >= EXCHANGE_INTERVAL_MS) {
-                    channel.send(store.exportSessions().copy(liveHeartRate = sample, liveCalories = kcal))
+                    channel.send(store.exportSessions().copy(liveHeartRate = sample, liveCalories = kcal, liveReps = reps))
                     lastFullSync = now
                 } else {
-                    channel.send(Snapshot(emptyList(), liveOnly = true, liveHeartRate = sample, liveCalories = kcal))
+                    channel.send(Snapshot(emptyList(), liveOnly = true, liveHeartRate = sample, liveCalories = kcal, liveReps = reps))
                 }
-                forceFullSync = withTimeoutOrNull(if (_phoneWorkout.value == null) 10_000L else 4_000L) {
+                forceFullSync = withTimeoutOrNull(if (_phoneWorkout.value == null) 10_000L else 2_000L) {
                     trigger.receive()
                     true
                 } ?: false

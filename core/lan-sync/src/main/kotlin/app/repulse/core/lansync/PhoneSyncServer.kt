@@ -53,9 +53,20 @@ class PhoneSyncServer(
     private val livePaused: () -> Boolean = { false },
     /** Applies a watch command to the phone's workout; returns an error message or null. The phone stays in charge. */
     private val onControl: suspend (sessionId: String, action: String) -> String? = { _, _ -> "Not supported" },
+    /** Reps the watch counts for the phone's live workout. */
+    private val onLiveReps: suspend (app.repulse.core.sync.LiveRepsDto) -> Unit = {},
+    /** The live workout's timer, rest and set for the watch: (elapsedMs, restEndMs, restSec, set). */
+    private val liveTimer: () -> LiveTimer? = { null },
 ) {
-    private fun liveSnapshot(base: Snapshot = Snapshot(emptyList(), liveOnly = true)) =
-        base.copy(liveWorkout = liveWorkout(), liveTitle = liveTitle(), livePaused = livePaused())
+    data class LiveTimer(val elapsedMs: Long, val restEndMs: Long?, val restSec: Int?, val set: String?)
+
+    private fun liveSnapshot(base: Snapshot = Snapshot(emptyList(), liveOnly = true)): Snapshot {
+        val t = liveTimer()
+        return base.copy(
+            liveWorkout = liveWorkout(), liveTitle = liveTitle(), livePaused = livePaused(),
+            liveElapsedMs = t?.elapsedMs, liveRestEndMs = t?.restEndMs, liveRestSec = t?.restSec, liveSet = t?.set,
+        )
+    }
 
     private val _status = MutableStateFlow<SyncStatus>(SyncStatus.NotPaired)
     val status: StateFlow<SyncStatus> = _status
@@ -241,6 +252,9 @@ class PhoneSyncServer(
                     val point = msg.liveHeartRate
                     if (point != null && point.sessionId == liveWorkout() && app.repulse.core.sync.SyncRules.validHeartRate(point)) {
                         onLiveHeartRate(point)
+                    }
+                    msg.liveReps?.let { r ->
+                        if (r.sessionId == liveWorkout() && r.reps in 0..999) onLiveReps(r)
                     }
                     val kcal = msg.liveCalories
                     if (kcal != null && kcal.sessionId == liveWorkout() && app.repulse.core.sync.SyncRules.validCalories(kcal)) {

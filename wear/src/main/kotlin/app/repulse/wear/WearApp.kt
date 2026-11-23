@@ -201,7 +201,7 @@ internal fun Screen(content: ScalingLazyListScope.() -> Unit) {
 }
 
 @Composable
-private fun ticker(periodMs: Long): Long {
+internal fun ticker(periodMs: Long): Long {
     var t by remember { mutableLongStateOf(0L) }
     LaunchedEffect(periodMs) { while (true) { delay(periodMs); t++ } }
     return t

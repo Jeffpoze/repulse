@@ -2,6 +2,8 @@ package app.repulse.mobile.ui
 
 import app.repulse.core.activity.estimatedCalories
 import androidx.compose.foundation.Canvas
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -76,12 +78,27 @@ internal fun LiveDashboard(s: WorkoutSession, byId: Map<ExerciseId, Exercise>) {
     // The current exercise when it's on the PR3000 (it has a station).
     val bowflex = s.currentExerciseId?.let { byId[it] }?.takeIf { it.station != null }
 
+    val restLeft = s.rest?.let { RestPolicy.remainingMs(it, c.clock) }?.takeIf { it > 0 }
+    val watchReps by c.lastPhoneReps.collectAsStateWithLifecycle()
+    val names = remember(byId) { byId.mapValues { it.value.name } }
+
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        if (bowflex != null) {
-            BowflexHero(s, bowflex, paused)
-        } else {
-            BurnDial(formatDuration(elapsed), rate, kcal?.measured == true, paused, Modifier.align(Alignment.CenterHorizontally))
+        // The live timer: heart rate, running time, rest inside the ring, the set and watch reps.
+        LiveTimerRing(
+            elapsedMs = ActiveTime.elapsedMs(s.clock, c.clock), bpm = bpm, paused = paused,
+            restLeftMs = restLeft, restTotalSec = s.rest?.durationSec,
+            rate = rate, measured = kcal?.measured == true,
+            modifier = Modifier.align(Alignment.CenterHorizontally),
+        )
+        if (outdoor == null) {
+            val setLine = app.repulse.core.workout.LiveWorkout.setLabel(s) { names[it] }
+            val counted = watchReps?.takeIf { it.first == s.id.value }?.second
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                setLine?.let { Text(it, style = MaterialTheme.typography.titleMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+                counted?.let { Text("$it reps · counting on the watch", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary) }
+            }
         }
+        if (bowflex != null) BowflexHero(s, bowflex, paused)
         BurnRuler(rate, kcal?.measured == true)
 
         val tiles = buildList {
@@ -166,30 +183,58 @@ private fun BowflexHero(s: WorkoutSession, e: Exercise, paused: Boolean) {
 private fun lastRods(s: WorkoutSession, id: ExerciseId): RodLoad? =
     s.setsFor(id).lastOrNull { it.measurement.rods?.isEmpty == false }?.measurement?.rods
 
-/** Ring around a big timer, with the burn rate as an arc (full ring = [BURN_RATE_MAX] cal/min). */
+/**
+ * The live timer: heart rate over the running time in a ring. While resting, the ring shows the
+ * rest running down (lime) with the rest countdown inside, under the running time, which keeps
+ * going. Otherwise the ring shows the burn rate (full ring = [BURN_RATE_MAX] cal/min).
+ */
 @Composable
-private fun BurnDial(time: String, rate: Double?, measured: Boolean, paused: Boolean, modifier: Modifier = Modifier) {
+private fun LiveTimerRing(
+    elapsedMs: Long,
+    bpm: Int?,
+    paused: Boolean,
+    restLeftMs: Long?,
+    restTotalSec: Int?,
+    rate: Double?,
+    measured: Boolean,
+    modifier: Modifier = Modifier,
+) {
     val scheme = MaterialTheme.colorScheme
-    val fraction = ((rate ?: 0.0) / BURN_RATE_MAX).coerceIn(0.0, 1.0).toFloat()
+    val time = app.repulse.core.workout.clockText(elapsedMs)
+    val resting = restLeftMs != null && restTotalSec != null && restTotalSec > 0
+    val fraction = if (resting) (restLeftMs!! / (restTotalSec!! * 1000f)).coerceIn(0f, 1f)
+    else ((rate ?: 0.0) / BURN_RATE_MAX).coerceIn(0.0, 1.0).toFloat()
+    val rest = restLeftMs?.let { app.repulse.core.workout.clockText(it + 999) }
     Box(
-        modifier.size(230.dp).clearAndSetSemantics {
-            contentDescription = "Time $time" + (rate?.let { ", burning ${formatRate(it)} calories a minute" + if (measured) "" else ", estimated" } ?: "")
+        modifier.size(250.dp).clearAndSetSemantics {
+            contentDescription = "Time $time" + (bpm?.let { ", heart rate $it" } ?: "") + (rest?.let { ", rest $it left" } ?: "")
         },
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(Modifier.size(230.dp)) {
+        Canvas(Modifier.size(250.dp)) {
             val stroke = 16.dp.toPx()
             val inset = stroke / 2
             val arcSize = Size(size.width - stroke, size.height - stroke)
+            val color = if (resting) Palette.Lime else scheme.primary
             drawArc(scheme.surfaceContainerHighest, 135f, 270f, false, Offset(inset, inset), arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
-            if (fraction > 0f) drawArc(scheme.primary, 135f, 270f * fraction, false, Offset(inset, inset), arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
+            if (fraction > 0f) drawArc(color, 135f, 270f * fraction, false, Offset(inset, inset), arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                GlyphIcon(Glyph.HEART, if (bpm != null) scheme.error else scheme.onSurfaceVariant, 18.dp)
+                Text(" ${bpm ?: "—"}", style = NumberStyle.copy(fontSize = 20.sp), color = if (bpm != null) scheme.error else scheme.onSurfaceVariant)
+            }
             Text(time, style = NumberStyle.copy(fontSize = 52.sp), color = if (paused) scheme.onSurfaceVariant else scheme.onSurface)
-            Text(
-                rate?.let { "${formatRate(it)} cal/min" + if (measured) "" else " est." } ?: "cal/min after a minute",
-                style = MaterialTheme.typography.labelLarge, color = scheme.primary,
-            )
+            if (rest != null) {
+                Box(Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(50)).background(Palette.Lime.copy(alpha = .18f)).padding(horizontal = 12.dp, vertical = 3.dp)) {
+                    Text("REST $rest", style = NumberStyle.copy(fontSize = 20.sp), color = Palette.Lime)
+                }
+            } else {
+                Text(
+                    if (paused) "Paused" else rate?.let { "${formatRate(it)} cal/min" + if (measured) "" else " est." } ?: "cal/min after a minute",
+                    style = MaterialTheme.typography.labelLarge, color = scheme.primary,
+                )
+            }
         }
     }
 }

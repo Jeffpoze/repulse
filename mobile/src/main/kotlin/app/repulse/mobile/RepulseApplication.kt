@@ -63,6 +63,8 @@ class AppContainer(context: Context) {
     internal val backups = WorkoutBackups(appContext, syncStore)
     /** Home Wi-Fi sync with the paired watch (local network only). */
     val lastPhoneHeartRate = kotlinx.coroutines.flow.MutableStateFlow<Pair<String, app.repulse.core.model.HeartRateSample>?>(null)
+    /** Reps the watch is counting for the phone's live workout: (session id, reps). */
+    val lastPhoneReps = kotlinx.coroutines.flow.MutableStateFlow<Pair<String, Int>?>(null)
     val sync by lazy {
         PhoneSyncServer(
             appContext, syncStore, scope,
@@ -92,6 +94,20 @@ class AppContainer(context: Context) {
                         heartRates.add(session.id, listOf(sample))
                         lastPhoneHeartRate.value = session.id.value to sample
                     }
+                }
+            },
+            onLiveReps = { r -> lastPhoneReps.value = r.sessionId to r.reps },
+            liveTimer = {
+                active.value?.takeIf { it.isOpen }?.let { s ->
+                    val rest = s.rest
+                    val left = rest?.let { app.repulse.core.workout.RestPolicy.remainingMs(it, clock) }?.takeIf { it > 0 }
+                    val names = exercises.value.associate { it.id to it.name }
+                    PhoneSyncServer.LiveTimer(
+                        elapsedMs = app.repulse.core.workout.ActiveTime.elapsedMs(s.clock, clock),
+                        restEndMs = left?.let { System.currentTimeMillis() + it },
+                        restSec = rest?.durationSec?.takeIf { left != null },
+                        set = app.repulse.core.workout.LiveWorkout.setLabel(s) { names[it] },
+                    )
                 }
             },
             onLiveCalories = { kcal ->

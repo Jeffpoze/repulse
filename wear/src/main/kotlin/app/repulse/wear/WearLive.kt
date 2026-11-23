@@ -37,6 +37,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.rotary.onRotaryScrollEvent
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -145,6 +146,10 @@ internal fun LiveWorkoutPages(
             }
         }
         PageDots(4, pager.currentPage, Modifier.align(Alignment.BottomCenter))
+        val c = LocalWear.current
+        val tick = ticker(100)
+        val left = s.rest?.takeIf { s.status == SessionStatus.ACTIVE }?.let { RestPolicy.remainingMs(it, c.clock).also { tick } }
+        WatchCountdown(left)
     }
 }
 
@@ -175,7 +180,7 @@ private fun MainPage(
     val outdoor = OutdoorActivity.of(s)
     val paused = s.status == SessionStatus.PAUSED
     val bpm = HeartRate.current(last, now)
-    val elapsed = formatDuration(ActiveTime.elapsedMs(s.clock, c.clock) / 1000)
+    val elapsed = app.repulse.core.workout.clockText(ActiveTime.elapsedMs(s.clock, c.clock))
     val rest = s.rest
     val remaining = rest?.let { RestPolicy.remainingMs(it, c.clock) }
     LaunchedEffect(rest, remaining == 0L) {
@@ -214,23 +219,39 @@ private fun MainPage(
             }
             return@Box
         }
+        val resting = remaining != null && remaining > 0
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Spacer(Modifier.height(4.dp))
+            // The live timer's top line: heart rate and the workout's running time (it keeps
+            // running through rests; while resting it moves to the middle, over the rest countdown).
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clearAndSetSemantics {
+                contentDescription = "Heart rate ${bpm ?: "unavailable"}" + if (resting) "" else ", time $elapsed"
+            }) {
+                GlyphIcon(Glyph.HEART, if (bpm != null) WearPalette.Coral else WearPalette.Muted, 13.dp)
+                Text(" ${bpm ?: "—"}", style = WatchNumber.copy(fontSize = 15.sp))
+                if (!resting) Text("  $elapsed", style = WatchNumber.copy(fontSize = 15.sp, color = if (paused) WearPalette.Muted else WearPalette.Lime))
+            }
             Text(
                 e?.name ?: "Choose exercise",
                 fontSize = 15.sp, fontWeight = FontWeight.Bold, color = WearPalette.Mint, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.clip(CircleShape).watchPressable(onClick = onExercises).padding(horizontal = 6.dp),
             )
             val p = s.progress(s.currentIndex)
-            if (p?.target != null) SetDots(p.done, p.target!!) else if (p != null) Text("${p.done} sets", fontSize = 11.sp, color = WearPalette.Muted)
+            if (p?.target != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SetDots(p.done, p.target!!)
+                    Text(if (p.complete) "  done" else "  ${p.next}/${p.target}", fontSize = 10.sp, color = WearPalette.Muted)
+                }
+            } else if (p != null) Text("${p.done} sets", fontSize = 11.sp, color = WearPalette.Muted)
 
-            val resting = remaining != null && remaining > 0
             AnimatedContent(targetState = resting, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "big") { r ->
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     if (r && remaining != null) {
-                        Text(formatDuration((remaining + 999) / 1000), style = WatchNumber.copy(fontSize = 50.sp, color = WearPalette.Lime))
-                        Text("REST · tap to skip", fontSize = 10.sp, color = WearPalette.Muted,
-                            modifier = Modifier.watchPressable { scope.launch { c.controller.dispatch(s.id, WorkoutCommand.CancelRest) } })
+                        // Time keeps going; the rest counts down under it.
+                        Text(elapsed, style = WatchNumber.copy(fontSize = 38.sp, lineHeight = 40.sp, color = if (paused) WearPalette.Muted else Color.White))
+                        Text("REST ${formatDuration((remaining + 999) / 1000)}", style = WatchNumber.copy(fontSize = 20.sp, color = WearPalette.Lime),
+                            modifier = Modifier.clip(CircleShape).background(WearPalette.Lime.copy(alpha = .16f)).padding(horizontal = 8.dp)
+                                .semantics { contentDescription = "Rest ${(remaining + 999) / 1000} seconds left, tap to skip" }
+                                .watchPressable { scope.launch { c.controller.dispatch(s.id, WorkoutCommand.CancelRest) } })
                     } else if (e?.kind?.usesReps == true) {
                         Text("${reps.value}", style = WatchNumber.copy(fontSize = 50.sp, lineHeight = 52.sp), modifier = Modifier.semantics { contentDescription = "${reps.value} reps, turn the bezel to change" })
                         Text(flash ?: "REPS", fontSize = 10.sp, color = if (flash != null) WearPalette.Lime else WearPalette.Muted)
@@ -243,16 +264,17 @@ private fun MainPage(
             val supportedRep = e?.id == Seed.Ids.PUSH_UP || e?.id == Seed.Ids.WALL_PUSH_UP ||
                 e?.id == Seed.Ids.CHEST_PRESS || e?.id == Seed.Ids.FLOOR_SEATED_ROW ||
                 e?.id == Seed.Ids.SEATED_ROW || e?.id == Seed.Ids.LAT_PULLDOWN
-            if (supportedRep && remaining == null) {
-                val wrist = androidx.compose.ui.platform.LocalContext.current
-                var counting by remember(s.id, e?.id) { mutableStateOf(false) }
-                var detected by remember(s.id, e?.id) { mutableStateOf(0) }
-                var unavailable by remember(s.id, e?.id) { mutableStateOf(false) }
-                androidx.compose.runtime.DisposableEffect(counting, s.status) {
-                    val counter = if (counting && s.status == SessionStatus.ACTIVE) WristRepCounter(wrist) { detected++ } else null
-                    if (counter != null && !counter.start()) unavailable = true
-                    onDispose { counter?.stop() }
-                }
+            val repKey = "${s.id.value}:${e?.id?.value}"
+            val countingKey by c.reps.key.collectAsStateWithLifecycle()
+            val detected by c.reps.count.collectAsStateWithLifecycle()
+            val unavailable by c.reps.unavailable.collectAsStateWithLifecycle()
+            val counting = countingKey == repKey
+            // A count for another exercise of this workout stops when you switch; pausing stops it too.
+            LaunchedEffect(repKey, s.status) {
+                val k = c.reps.key.value
+                if (k != null && (k != repKey || s.status != SessionStatus.ACTIVE)) c.reps.stop()
+            }
+            if (supportedRep && (remaining == null || counting)) {
                 Text(
                     when {
                         unavailable -> "Motion sensors unavailable"
@@ -261,8 +283,8 @@ private fun MainPage(
                     },
                     fontSize = 11.sp, color = WearPalette.Lime,
                     modifier = Modifier.watchPressable {
-                        if (counting) { counting = false; if (detected > 0) reps.value = detected.coerceIn(1, 999) }
-                        else { detected = 0; counting = true }
+                        if (counting) { val n = c.reps.stop(); if (n > 0) reps.value = n.coerceIn(1, 999) }
+                        else if (s.status == SessionStatus.ACTIVE) c.reps.start(repKey)
                     }.padding(2.dp),
                 )
             }
@@ -276,13 +298,10 @@ private fun MainPage(
             }
             Row(Modifier.fillMaxWidth().padding(start = 30.dp, end = 30.dp, top = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Column {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        GlyphIcon(Glyph.HEART, if (bpm != null) WearPalette.Coral else WearPalette.Muted, 13.dp)
-                        Text(" ${bpm ?: "—"}", style = WatchNumber.copy(fontSize = 15.sp))
-                    }
                     // Health Services' measurement when it has one, otherwise the shared estimate.
                     val shown = watchCalories(s)
-                    Text(elapsed + (shown?.let { " · " + (if (it.measured) "" else "~") + "${it.active} cal" } ?: ""), style = WatchNumber.copy(fontSize = 13.sp, color = if (paused) WearPalette.Muted else WearPalette.Lime))
+                    Text(shown?.let { (if (it.measured) "" else "~") + "${it.active}" } ?: "—", style = WatchNumber.copy(fontSize = 17.sp, color = if (paused) WearPalette.Muted else WearPalette.Lime))
+                    Text("CAL", fontSize = 9.sp, color = WearPalette.Muted)
                 }
                 if (e?.kind?.usesReps == true) {
                     // Ends the set with the reps shown (turn the bezel first if you did fewer), then asks how it was.
@@ -403,7 +422,7 @@ internal fun PhoneWorkoutScreen(onClose: () -> Unit) {
     var message by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var confirmEnd by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { while (true) { delay(1_000); now = Instant.now() } }
+    LaunchedEffect(Unit) { while (true) { delay(if (live?.restRemainingMs()?.let { it < 6_000 } == true) 100 else 500); now = Instant.now() } }
     val p = live
     LaunchedEffect(p == null) { if (p == null && message == "Ended on phone") { delay(1_200); onClose() } }
 
@@ -434,7 +453,24 @@ internal fun PhoneWorkoutScreen(onClose: () -> Unit) {
                 Text("${bpm ?: "—"}", style = WatchNumber.copy(fontSize = 40.sp))
                 GlyphIcon(Glyph.HEART, if (bpm != null) WearPalette.Coral else WearPalette.Muted, 16.dp, Modifier.padding(start = 4.dp, bottom = 8.dp))
             }
-            Text(if (p.paused) "Paused" else "In progress", fontSize = 11.sp, color = if (p.paused) WearPalette.Lime else WearPalette.Muted)
+            val phoneRest = p.restRemainingMs()
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(p.elapsedNow()?.let { app.repulse.core.workout.clockText(it) } ?: if (p.paused) "Paused" else "In progress",
+                    style = WatchNumber.copy(fontSize = 15.sp, color = if (p.paused) WearPalette.Muted else Color.White))
+                if (phoneRest != null) Text("  REST ${formatDuration((phoneRest + 999) / 1000)}", style = WatchNumber.copy(fontSize = 15.sp, color = WearPalette.Lime))
+            }
+            p.set?.let { Text(it, fontSize = 11.sp, color = WearPalette.Mint, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            // Count the phone workout's reps on the wrist; the phone shows the count live.
+            val repKey = "${p.sessionId}:phone"
+            val countingKey by c.reps.key.collectAsStateWithLifecycle()
+            val detected by c.reps.count.collectAsStateWithLifecycle()
+            if (p.title.contains("push", true) || p.set?.contains("push", true) == true || countingKey == repKey) {
+                Text(
+                    if (countingKey == repKey) "Counting… $detected · tap to stop" else "Count reps (beta)",
+                    fontSize = 11.sp, color = WearPalette.Lime,
+                    modifier = Modifier.watchPressable { if (countingKey == repKey) c.reps.stop() else c.reps.start(repKey) }.padding(2.dp),
+                )
+            }
             if (confirmEnd) {
                 Text("End on phone?", fontSize = 12.sp, color = Color.White)
                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -455,6 +491,26 @@ internal fun PhoneWorkoutScreen(onClose: () -> Unit) {
                 }
             }
             message?.let { Text(it, fontSize = 11.sp, color = WearPalette.Mint, textAlign = TextAlign.Center) }
+        }
+        WatchCountdown(p?.restRemainingMs())
+    }
+}
+
+/** 5, 4, 3, 2, 1 filling the watch face at the end of a rest (the service buzzes each second). */
+@Composable
+internal fun WatchCountdown(restLeftMs: Long?) {
+    val n = app.repulse.core.workout.LiveWorkout.countdown(restLeftMs) ?: return
+    Box(
+        Modifier.fillMaxSize().background(Color.Black.copy(alpha = .88f))
+            .clearAndSetSemantics { contentDescription = "Next set in $n" },
+        contentAlignment = Alignment.Center,
+    ) {
+        EdgeRing(((restLeftMs ?: 0) / 5_000f).coerceIn(0f, 1f), WearPalette.Lime, Modifier.padding(3.dp))
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("NEXT SET", fontSize = 12.sp, color = WearPalette.Lime)
+            AnimatedContent(targetState = n, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "count") { v ->
+                Text("$v", style = WatchNumber.copy(fontSize = 96.sp, lineHeight = 100.sp, color = Color.White))
+            }
         }
     }
 }
