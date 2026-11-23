@@ -140,6 +140,9 @@ fun RepulseNav() {
                 .windowInsetsTopHeight(WindowInsets.statusBars)
                 .background(MaterialTheme.colorScheme.background),
         )
+
+        // The last five seconds of a rest, big over whatever screen is open.
+        RestCountdownOverlay()
     }
     }
 }

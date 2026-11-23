@@ -78,7 +78,20 @@ data class Snapshot(
     val liveCalories: CaloriesDto? = null,
     /** GPS route points of finished outdoor workouts in [sessions]. Older peers ignore this field. */
     val route: List<RoutePointDto> = emptyList(),
+    /** Watch → phone: reps the watch is counting for the phone's live workout. */
+    val liveReps: LiveRepsDto? = null,
+    /** Phone → watch: the live workout's running time (ms) when this was sent. */
+    val liveElapsedMs: Long? = null,
+    /** Phone → watch: when the current rest ends (wall clock, epoch ms) and its length. */
+    val liveRestEndMs: Long? = null,
+    val liveRestSec: Int? = null,
+    /** Phone → watch: "Set 2 of 3 · Push-ups". */
+    val liveSet: String? = null,
 ) : SyncMessage
+
+/** Reps the watch counted so far in the current set of the phone's workout. */
+@Serializable
+data class LiveRepsDto(val sessionId: String, val reps: Int)
 
 /** Sent after a snapshot has been applied and committed. */
 @Serializable

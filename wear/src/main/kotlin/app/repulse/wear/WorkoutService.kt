@@ -71,6 +71,7 @@ class WorkoutService : Service() {
                     // Following a phone workout: heart rate and calories go to the phone.
                     phone != null -> container.heartRate.start(app.repulse.core.model.SessionId(phone), phoneWorkout = true)
                     else -> {
+                        container.reps.stop()
                         container.heartRate.stop()
                         container.sync.syncSoon()
                         // Wait a little before stopping: a phone that just woke us may not be connected yet.
@@ -81,6 +82,7 @@ class WorkoutService : Service() {
                 }
             }
         }
+        scope.launch { liveLoop() }
         // Rest alert with the screen off. The engine marks it alerted once, so the UI and this
         // service can't both vibrate for the same rest.
         scope.launch {
@@ -93,6 +95,71 @@ class WorkoutService : Service() {
                     if (o is Outcome.Ok && o.changed) container.vibrateRestDone()
                 }
             }
+        }
+    }
+
+    private var ongoing: OngoingActivity? = null
+    private var shownStatus: String? = null
+
+    /**
+     * The live timer off-screen: buzzes 5-4-3-2-1 before a rest ends (the watch's own workout or
+     * the phone's), buzzes when a phone rest ends, and keeps the Ongoing Activity on the watch
+     * face showing the running time, or the rest countdown while resting.
+     */
+    private suspend fun liveLoop() {
+        var lastTick: Int? = null
+        var phoneRestAlerted: Long? = null
+        while (true) {
+            val own = container.active.value?.takeIf { it.isOpen }
+            val phone = if (own == null) container.sync.phoneLive.value else null
+            val paused = own?.status == SessionStatus.PAUSED || phone?.paused == true
+            val restLeft = when {
+                paused -> null
+                own != null -> own.rest?.let { RestPolicy.remainingMs(it, container.clock) }?.takeIf { it > 0 }
+                else -> phone?.restRemainingMs()
+            }
+            val count = app.repulse.core.workout.LiveWorkout.countdown(restLeft)
+            if (count != null && count != lastTick) container.vibrateTick(count)
+            lastTick = count
+            // The phone marks its own rests alerted; on the watch, buzz once when one ends.
+            val phoneEnd = phone?.restEndMs
+            if (phoneEnd != null && phoneEnd != phoneRestAlerted && System.currentTimeMillis() >= phoneEnd && System.currentTimeMillis() - phoneEnd < 5_000) {
+                phoneRestAlerted = phoneEnd
+                container.vibrateRestDone()
+            }
+            val elapsed = own?.let { app.repulse.core.workout.ActiveTime.elapsedMs(it.clock, container.clock) } ?: phone?.elapsedNow()
+            updateStatus(elapsed, restLeft, paused)
+            delay(if (restLeft != null && restLeft < 7_000) 100 else 500)
+        }
+    }
+
+    private fun updateStatus(elapsedMs: Long?, restLeftMs: Long?, paused: Boolean) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        // Rebuild only when the kind of status (or the rest's end) changes; the parts tick on their own.
+        val key = when {
+            elapsedMs == null -> "none"
+            paused -> "paused|${elapsedMs / 1000}"
+            restLeftMs != null -> "rest|${(now + restLeftMs) / 1000}"
+            else -> "time|${(now - elapsedMs) / 1000}"
+        }
+        if (key == shownStatus) return
+        // A drift of a second in the stopwatch base doesn't need a new status.
+        if (key.startsWith("time|") && shownStatus?.startsWith("time|") == true &&
+            kotlin.math.abs(key.removePrefix("time|").toLong() - shownStatus!!.removePrefix("time|").toLong()) <= 1
+        ) return
+        shownStatus = key
+        val status = when {
+            elapsedMs == null -> Status.Builder().addTemplate("Workout in progress").build()
+            paused -> Status.Builder().addTemplate("Paused #t#").addPart("t", Status.StopwatchPart(now - elapsedMs, now)).build()
+            restLeftMs != null -> Status.Builder().addTemplate("Rest #t#").addPart("t", Status.TimerPart(now + restLeftMs)).build()
+            else -> Status.Builder().addTemplate("#t#").addPart("t", Status.StopwatchPart(now - elapsedMs)).build()
+        }
+        // Updating posts the notification again, which needs notification permission on Wear OS 4+.
+        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) return
+        try {
+            ongoing?.update(applicationContext, status)
+        } catch (e: SecurityException) {
+            Log.d(TAG, "Status not updated: ${e.javaClass.simpleName}")
         }
     }
 
@@ -121,12 +188,12 @@ class WorkoutService : Service() {
             .setOngoing(true)
             .setSilent(true)
             .setContentIntent(open)
-        OngoingActivity.Builder(applicationContext, NOTIFICATION_ID, builder)
+        ongoing = OngoingActivity.Builder(applicationContext, NOTIFICATION_ID, builder)
             .setStaticIcon(R.drawable.ic_stat_workout)
             .setTouchIntent(open)
             .setStatus(Status.Builder().addTemplate("Workout in progress").build())
             .build()
-            .apply(applicationContext)
+            .also { it.apply(applicationContext) }
         val notification = builder.build()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH)
