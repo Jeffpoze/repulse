@@ -274,7 +274,8 @@ private fun MainPage(
                 val k = c.reps.key.value
                 if (k != null && (k != repKey || s.status != SessionStatus.ACTIVE)) c.reps.stop()
             }
-            if (supportedRep && (remaining == null || counting)) {
+            // Offered whenever you're not resting (also after a rest ends), and kept while counting.
+            if (supportedRep && (!resting || counting)) {
                 Text(
                     when {
                         unavailable -> "Motion sensors unavailable"
@@ -501,14 +502,19 @@ internal fun PhoneWorkoutScreen(onClose: () -> Unit) {
 internal fun WatchCountdown(restLeftMs: Long?) {
     val n = app.repulse.core.workout.LiveWorkout.countdown(restLeftMs) ?: return
     Box(
-        Modifier.fillMaxSize().background(Color.Black.copy(alpha = .88f))
+        Modifier.fillMaxSize().background(Color.Black)
             .clearAndSetSemantics { contentDescription = "Next set in $n" },
         contentAlignment = Alignment.Center,
     ) {
         EdgeRing(((restLeftMs ?: 0) / 5_000f).coerceIn(0f, 1f), WearPalette.Lime, Modifier.padding(3.dp))
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text("NEXT SET", fontSize = 12.sp, color = WearPalette.Lime)
-            AnimatedContent(targetState = n, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "count") { v ->
+            // Each number pops in and the old one leaves at once, so two never blend.
+            AnimatedContent(
+                targetState = n,
+                transitionSpec = { androidx.compose.animation.scaleIn(androidx.compose.animation.core.tween(180), initialScale = 1.4f) togetherWith androidx.compose.animation.ExitTransition.None },
+                label = "count",
+            ) { v ->
                 Text("$v", style = WatchNumber.copy(fontSize = 96.sp, lineHeight = 100.sp, color = Color.White))
             }
         }

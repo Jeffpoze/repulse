@@ -2,8 +2,6 @@ package app.repulse.mobile.ui
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
@@ -43,7 +41,7 @@ internal fun RestCountdownOverlay() {
     val left = RestPolicy.remainingMs(rest, c.clock).also { tick }
     val n = LiveWorkout.countdown(left) ?: return
     Box(
-        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background.copy(alpha = .82f))
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background.copy(alpha = .94f))
             .clearAndSetSemantics { contentDescription = "Rest ends in $n"; liveRegion = LiveRegionMode.Assertive },
         contentAlignment = Alignment.Center,
     ) {
@@ -51,7 +49,8 @@ internal fun RestCountdownOverlay() {
             Text("NEXT SET IN", style = MaterialTheme.typography.titleMedium, color = Palette.Lime)
             AnimatedContent(
                 targetState = n,
-                transitionSpec = { (scaleIn(tween(220), initialScale = 1.6f) + fadeIn(tween(160))) togetherWith fadeOut(tween(120)) },
+                // The old number leaves at once so two never blend.
+                transitionSpec = { scaleIn(tween(200), initialScale = 1.5f) togetherWith androidx.compose.animation.ExitTransition.None },
                 label = "countdown",
             ) { v ->
                 Text("$v", style = NumberStyle.copy(fontSize = 200.sp), color = MaterialTheme.colorScheme.onBackground)
