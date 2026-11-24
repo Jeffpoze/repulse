@@ -400,7 +400,7 @@ private fun ColumnScope.AiSettingsPane(ai: AiAssistant, settings: AiAssistant.Se
     LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Text(
-                "Connect Gemini, your ChatGPT Plus/Pro plan, the OpenAI API, or several. REPULSE sends your goal, body weight and workouts with each question, straight from this phone.",
+                "Connect Gemini, your ChatGPT Plus/Pro account, or both. REPULSE sends your goal, body weight and workouts with each question, straight from this phone.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
             )
         }

@@ -3,7 +3,6 @@ package app.repulse.core.ai
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
@@ -18,13 +17,18 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 
 /**
- * Where the questions go. Gemini and OpenAI use your own API key; [CHATGPT_PLAN] signs in with your
- * ChatGPT account and uses your Plus or Pro plan instead ([signIn]).
+ * Where the questions go. Gemini uses your own (free) API key; [CHATGPT_PLAN] signs in with your
+ * ChatGPT account and uses your Plus or Pro plan ([signIn]), with no API key.
  */
 enum class AiProvider(val title: String, val keyHint: String, val keyUrl: String, val signIn: Boolean = false) {
     GEMINI("Gemini", "Free key from Google AI Studio", "https://aistudio.google.com/app/apikey"),
-    OPENAI("OpenAI API", "Key from the OpenAI platform (billed separately from ChatGPT Plus)", "https://platform.openai.com/api-keys"),
-    CHATGPT_PLAN("ChatGPT Plus/Pro", "Sign in with your ChatGPT account; uses your plan's limits, no API key", ChatGptAuth.USAGE_URL, signIn = true),
+    CHATGPT_PLAN("ChatGPT", "Sign in with your ChatGPT Plus or Pro account; uses your plan's limits, no API key", ChatGptAuth.USAGE_URL, signIn = true),
+    ;
+
+    companion object {
+        /** A saved provider name, ignoring ones REPULSE no longer offers (the OpenAI API-key option). */
+        fun named(name: String?): AiProvider? = entries.firstOrNull { it.name == name }
+    }
 }
 
 /** An HTTP request for the app to send. [body] is null for GET. */
@@ -80,7 +84,7 @@ class AiChat(val provider: AiProvider, val model: String, private var apiKey: St
                     put("role", "user")
                     putJsonArray("parts") { add(buildJsonObject { put("text", text) }) }
                 }
-                AiProvider.OPENAI, AiProvider.CHATGPT_PLAN -> buildJsonObject { put("role", "user"); put("content", text) }
+                AiProvider.CHATGPT_PLAN -> buildJsonObject { put("role", "user"); put("content", text) }
             },
         )
         while (exchanges.size > MAX_EXCHANGES) exchanges.removeAt(0)
@@ -101,10 +105,7 @@ class AiChat(val provider: AiProvider, val model: String, private var apiKey: St
         if (provider == AiProvider.CHATGPT_PLAN) return receivePlan(status, body, snapshot)
         val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull()
         if (status !in 200..299 || root == null) return fail(errorText(status, root))
-        return when (provider) {
-            AiProvider.GEMINI -> receiveGemini(root, snapshot)
-            else -> receiveOpenAi(root, snapshot)
-        }
+        return receiveGemini(root, snapshot)
     }
 
     private fun receiveGemini(root: JsonObject, snapshot: AiSnapshot): AiStep {
@@ -145,30 +146,6 @@ class AiChat(val provider: AiProvider, val model: String, private var apiKey: St
             val o = p as? JsonObject ?: return@mapNotNull null
             if ((o["thought"] as? JsonPrimitive)?.contentOrNull == "true") null else o["text"]?.jsonPrimitive?.contentOrNull
         }.joinToString("").trim()
-        return reply(text)
-    }
-
-    private fun receiveOpenAi(root: JsonObject, snapshot: AiSnapshot): AiStep {
-        val message = root["choices"]?.jsonArray?.firstOrNull()?.jsonObject?.get("message") as? JsonObject
-            ?: return fail("ChatGPT didn't answer. Try again.")
-        current() += JsonObject(message.filterValues { it !is JsonNull })
-        val calls = (message["tool_calls"] as? JsonArray)?.mapNotNull { it as? JsonObject }.orEmpty()
-        if (calls.isNotEmpty()) {
-            if (++toolRounds > MAX_TOOL_ROUNDS) return fail("The AI kept looking things up without answering. Try a more specific question.")
-            for (call in calls) {
-                val fn = call["function"] as? JsonObject
-                val name = fn?.get("name")?.jsonPrimitive?.contentOrNull.orEmpty()
-                val argText = fn?.get("arguments")?.jsonPrimitive?.contentOrNull.orEmpty()
-                val result = AiContext.runTool(name, args(runCatching { json.parseToJsonElement(argText) }.getOrNull()), snapshot)
-                current() += buildJsonObject {
-                    put("role", "tool")
-                    put("tool_call_id", call["id"]?.jsonPrimitive?.contentOrNull.orEmpty())
-                    put("content", result)
-                }
-            }
-            return AiStep.Send(request(snapshot))
-        }
-        val text = (message["content"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
         return reply(text)
     }
 
@@ -297,20 +274,6 @@ class AiChat(val provider: AiProvider, val model: String, private var apiKey: St
                     }
                 }.toString(),
             )
-            AiProvider.OPENAI -> AiHttpRequest(
-                "POST", "$OPENAI_BASE/chat/completions",
-                mapOf("Authorization" to "Bearer $apiKey", "Content-Type" to "application/json"),
-                buildJsonObject {
-                    put("model", model)
-                    putJsonArray("messages") {
-                        add(buildJsonObject { put("role", "system"); put("content", system) })
-                        turns.forEach { add(it) }
-                    }
-                    putJsonArray("tools") {
-                        AiContext.TOOLS.forEach { t -> add(buildJsonObject { put("type", "function"); put("function", toolSchema(t, gemini = false)) }) }
-                    }
-                }.toString(),
-            )
             AiProvider.CHATGPT_PLAN -> AiHttpRequest(
                 "POST", "$OPENAI_BASE/responses",
                 mapOf("Authorization" to "Bearer $apiKey", "Content-Type" to "application/json", "Accept" to "text/event-stream"),
@@ -364,11 +327,10 @@ class AiChat(val provider: AiProvider, val model: String, private var apiKey: St
 object AiModels {
     fun listRequest(provider: AiProvider, apiKey: String): AiHttpRequest = when (provider) {
         AiProvider.GEMINI -> AiHttpRequest("GET", "${AiChat.GEMINI_BASE}/models?pageSize=1000", mapOf("x-goog-api-key" to apiKey), null)
-        AiProvider.OPENAI, AiProvider.CHATGPT_PLAN -> AiHttpRequest("GET", "${AiChat.OPENAI_BASE}/models", mapOf("Authorization" to "Bearer $apiKey", "Accept" to "application/json"), null)
+        AiProvider.CHATGPT_PLAN -> AiHttpRequest("GET", "${AiChat.OPENAI_BASE}/models", mapOf("Authorization" to "Bearer $apiKey", "Accept" to "application/json"), null)
     }
 
     private val geminiSkip = listOf("embedding", "tts", "image", "audio", "live", "aqa", "robotics", "computer-use", "veo", "imagen", "gemma", "learnlm")
-    private val openAiSkip = listOf("audio", "realtime", "image", "tts", "transcribe", "search", "embedding", "instruct", "codex", "dall-e", "whisper", "moderation", "babbage", "davinci", "sora")
 
     /** Chat models in the list reply, best guesses first. Null when the reply is an error. */
     fun parse(provider: AiProvider, status: Int, body: String): List<String>? {
@@ -380,8 +342,6 @@ object AiModels {
                 val methods = (o["supportedGenerationMethods"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.orEmpty()
                 o["name"]?.jsonPrimitive?.contentOrNull?.removePrefix("models/")?.takeIf { "generateContent" in methods }
             }.filter { id -> id.startsWith("gemini") && geminiSkip.none { id.contains(it) } }
-            AiProvider.OPENAI -> (root["data"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.get("id")?.jsonPrimitive?.contentOrNull }
-                .filter { id -> id.startsWith("gpt-") && openAiSkip.none { id.contains(it) } }
             // Your plan's own list, already in ChatGPT's order: keep it as is.
             AiProvider.CHATGPT_PLAN -> return (root["models"] as? JsonArray).orEmpty().mapNotNull { m ->
                 val o = m as? JsonObject ?: return@mapNotNull null
@@ -403,10 +363,7 @@ object AiModels {
         val dated = Regex("""\d{4}-\d{2}-\d{2}|-\d{3,4}$""").containsMatchIn(id)
         if (dated) s -= 2
         if (id.contains("preview") || id.contains("exp")) s -= 3
-        when (provider) {
-            AiProvider.GEMINI -> { if (id.contains("flash")) s += 4; if (id.contains("lite")) s -= 2; if (id.contains("latest")) s -= 1 }
-            else -> { if (id.contains("mini")) s += 4; if (id.contains("nano")) s -= 1; if (id.contains("chat")) s -= 1 }
-        }
+        if (provider == AiProvider.GEMINI) { if (id.contains("flash")) s += 4; if (id.contains("lite")) s -= 2; if (id.contains("latest")) s -= 1 }
         return s
     }
 }

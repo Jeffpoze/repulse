@@ -26,7 +26,7 @@ final class AIChatManager: ObservableObject {
     var screen: String?
 
     static let goals = ["Build muscle & strength", "Fat loss & conditioning", "Endurance & running pace", "General fitness & recovery"]
-    static let providers: [AiProvider] = [.gemini, .chatgptPlan, .openai]
+    static let providers: [AiProvider] = [.gemini, .chatgptPlan]
     /// True while the ChatGPT sign-in sheet is open.
     @Published private(set) var signingIn = false
     private var refreshing: Task<(String?, String?), Never>?
@@ -43,12 +43,16 @@ final class AIChatManager: ObservableObject {
         provider = p
         goal = d.string(forKey: "repulse.ai.goal") ?? Self.goals[0]
         model = ""
+        // The OpenAI API-key option was replaced by Sign in with ChatGPT: forget any saved key.
+        writeKey(nil, account: "apiKey.OPENAI")
         // Version 0.5.0 kept one key; it belongs to the provider chosen then.
         if let old = readKey(account: "apiKey") {
-            if readKey(account: Self.account(p)) == nil { writeKey(old, account: Self.account(p)) }
+            // A key saved for the old OpenAI option is dropped, never filed under Gemini.
+            let wasOpenAi = d.string(forKey: "repulse.aichat.provider") == "OPENAI"
+            if !wasOpenAi && readKey(account: Self.account(p)) == nil { writeKey(old, account: Self.account(p)) }
             writeKey(nil, account: "apiKey")
-            if let m = d.string(forKey: "repulse.aichat.model") { d.set(m, forKey: "repulse.aichat.model.\(Self.name(p))") }
-            if let list = d.stringArray(forKey: "repulse.aichat.models") { d.set(list, forKey: "repulse.aichat.models.\(Self.name(p))") }
+            if !wasOpenAi, let m = d.string(forKey: "repulse.aichat.model") { d.set(m, forKey: "repulse.aichat.model.\(Self.name(p))") }
+            if !wasOpenAi, let list = d.stringArray(forKey: "repulse.aichat.models") { d.set(list, forKey: "repulse.aichat.models.\(Self.name(p))") }
         }
         refresh()
     }
@@ -655,7 +659,7 @@ struct AIChatSettings: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                Text("Connect Gemini, your ChatGPT Plus/Pro plan, the OpenAI API, or several. REPULSE sends your goal, body weight and workouts with each question, straight from this iPhone.")
+                Text("Connect Gemini, your ChatGPT Plus/Pro account, or both. REPULSE sends your goal, body weight and workouts with each question, straight from this iPhone.")
                     .font(.subheadline).foregroundStyle(Palette.muted)
                 AIProviderChips(providers: AIChatManager.providers, selected: provider, connected: { chat.isConnected($0) }) { p in
                     provider = p; key = ""; error = nil
