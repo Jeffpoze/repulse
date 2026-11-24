@@ -56,6 +56,7 @@ class WorkoutSyncService : Service() {
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel(CHANNEL, "Workout in progress", NotificationManager.IMPORTANCE_LOW))
         title = intent?.getStringExtra(EXTRA_TITLE) ?: title
+        intent?.action?.let { control(it) }
         shown = null
         try {
             ServiceCompat.startForeground(this, ID, build(null), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
@@ -66,6 +67,26 @@ class WorkoutSyncService : Service() {
         }
         if (loop?.isActive != true) loop = scope.launch { run() }
         return START_NOT_STICKY
+    }
+
+    /** Pause, resume, skip the rest or end the workout from the notification's buttons. */
+    private fun control(action: String) {
+        val c = (application as RepulseApplication).container
+        val s = c.active.value?.takeIf { it.isOpen } ?: return
+        c.scope.launch {
+            when (action) {
+                ACTION_PAUSE -> c.controller.dispatch(s.id, WorkoutCommand.Pause)
+                ACTION_RESUME -> c.controller.dispatch(s.id, WorkoutCommand.Resume)
+                ACTION_SKIP_REST -> c.controller.dispatch(s.id, WorkoutCommand.CancelRest)
+                // Same as ending it in the app or from the watch (stops GPS for outdoor workouts too).
+                ACTION_END -> c.cardio.finish(s)
+            }
+        }
+    }
+
+    private fun actionIntent(action: String, code: Int): PendingIntent {
+        val i = Intent(this, WorkoutSyncService::class.java).setAction(action)
+        return PendingIntent.getForegroundService(this, code, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 
     override fun onDestroy() {
@@ -84,7 +105,7 @@ class WorkoutSyncService : Service() {
         val bpm = c.lastPhoneHeartRate.value?.takeIf { it.first == s.id.value && System.currentTimeMillis() - it.second.at.toEpochMilli() < 30_000 }?.second?.bpm
         val reps = c.lastPhoneReps.value?.takeIf { it.first == s.id.value }?.second
         val text = listOfNotNull(
-            if (paused) "Paused" else if (left != null) "Resting" else null,
+            if (paused) "Paused" else null,
             bpm?.let { "♥ $it" },
             LiveWorkout.setLabel(s) { names[it] },
             reps?.let { "$it reps" },
@@ -138,6 +159,20 @@ class WorkoutSyncService : Service() {
             .setOnlyAlertOnce(true)
             .setContentIntent(open)
             .setRequestPromotedOngoing(true)
+            // Timer and buttons on the lock screen too; ending still asks you to unlock.
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+        val paused = st?.paused == true
+        b.addAction(
+            if (paused) NotificationCompat.Action.Builder(R.drawable.ic_launcher_foreground, "Resume", actionIntent(ACTION_RESUME, 1)).build()
+            else NotificationCompat.Action.Builder(R.drawable.ic_launcher_foreground, "Pause", actionIntent(ACTION_PAUSE, 2)).build(),
+        )
+        if (st?.restLeftMs != null) {
+            b.addAction(NotificationCompat.Action.Builder(R.drawable.ic_launcher_foreground, "Skip rest", actionIntent(ACTION_SKIP_REST, 3)).build())
+        }
+        b.addAction(
+            NotificationCompat.Action.Builder(R.drawable.ic_launcher_foreground, "End workout", actionIntent(ACTION_END, 4))
+                .setAuthenticationRequired(true).build(),
+        )
         val now = System.currentTimeMillis()
         when {
             st == null -> {}
@@ -164,6 +199,10 @@ class WorkoutSyncService : Service() {
         private const val CHANNEL = "repulse_workout"
         private const val ID = 92
         private const val EXTRA_TITLE = "title"
+        private const val ACTION_PAUSE = "app.repulse.PAUSE"
+        private const val ACTION_RESUME = "app.repulse.RESUME"
+        private const val ACTION_SKIP_REST = "app.repulse.SKIP_REST"
+        private const val ACTION_END = "app.repulse.END"
 
         /** Runs the service while [title] (an open workout) is set, and stops it otherwise. */
         fun update(context: Context, title: String?) {
