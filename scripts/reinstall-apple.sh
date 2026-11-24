@@ -129,17 +129,22 @@ log "Re-signing REPULSE with team $team from $(git rev-parse --abbrev-ref HEAD) 
 xcodegen generate --spec ios/project.yml --quiet
 
 # Refresh Watch first so the iPhone bundle embeds the freshest Watch provisioning profile too.
-if (( watch_ok )); then
-  build_watch
+install_watch() {
+  build_watch || return 1
   w_exp=$(watch_profiles)
   if (( $(seconds_left "$w_exp") < MIN_LEFT )); then
     clear_expiring_profiles
-    build_watch
+    build_watch || return 1
     w_exp=$(watch_profiles)
   fi
-  xcrun devicectl device install app --device "$WATCH_UDID" "$WATCH_APP" > /dev/null
+  xcrun devicectl device install app --device "$WATCH_UDID" "$WATCH_APP" > /dev/null || return 1
   echo "$w_exp" > "$WATCH_STAMP"
   log "Installed RepulseWatch on Apple Watch Ultra 2. Good until $w_exp."
+}
+
+# A locked or sleeping watch must not stop the iPhone install; it's retried next run.
+if (( watch_ok )); then
+  install_watch || log "Apple Watch Ultra 2 install failed (it may be locked); will retry next run."
 elif (( need_watch )); then
   log "Apple Watch Ultra 2 not reachable yet; will retry next run."
 fi
