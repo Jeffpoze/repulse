@@ -41,9 +41,25 @@ import javax.crypto.spec.GCMParameterSpec
  */
 internal class AiAssistant(private val context: Context, private val container: AppContainer) {
     private val prefs = context.getSharedPreferences("ai_assistant", Context.MODE_PRIVATE)
-    private val keyFile = AtomicFile(File(context.noBackupFilesDir, "ai-key.bin"))
+    private fun keyFile(p: AiProvider) = AtomicFile(File(context.noBackupFilesDir, "ai-key-${p.name}.bin"))
 
-    data class Settings(val provider: AiProvider, val model: String, val goal: String, val hasKey: Boolean)
+    /**
+     * [provider] is the one the chat uses now; [connected] are all with a saved key, so you can keep
+     * both Gemini and ChatGPT connected and switch between them.
+     */
+    data class Settings(val provider: AiProvider, val model: String, val goal: String, val connected: Set<AiProvider>) {
+        val hasKey: Boolean get() = provider in connected
+    }
+
+    init {
+        // Version 0.5.0 kept one key in ai-key.bin; it belongs to the provider chosen then.
+        val old = AtomicFile(File(context.noBackupFilesDir, "ai-key.bin"))
+        if (old.baseFile.exists()) {
+            val p = runCatching { AiProvider.valueOf(prefs.getString("provider", null) ?: "") }.getOrDefault(AiProvider.GEMINI)
+            if (!keyFile(p).baseFile.exists()) old.baseFile.renameTo(keyFile(p).baseFile) else old.delete()
+            prefs.getString("model", null)?.let { prefs.edit().putString("model.${p.name}", it).putString("models.${p.name}", prefs.getString("models", "")).remove("model").remove("models").apply() }
+        }
+    }
 
     private val _settings = MutableStateFlow(readSettings())
     val settings = _settings.asStateFlow()
@@ -59,12 +75,23 @@ internal class AiAssistant(private val context: Context, private val container: 
     private var chat: AiChat? = null
     private var job: Job? = null
 
-    private fun readSettings() = Settings(
-        provider = runCatching { AiProvider.valueOf(prefs.getString("provider", null) ?: "") }.getOrDefault(AiProvider.GEMINI),
-        model = prefs.getString("model", null).orEmpty(),
-        goal = prefs.getString("goal", null) ?: GOALS.first(),
-        hasKey = keyFile.baseFile.exists(),
-    )
+    private fun readSettings(): Settings {
+        val provider = runCatching { AiProvider.valueOf(prefs.getString("provider", null) ?: "") }.getOrDefault(AiProvider.GEMINI)
+        return Settings(
+            provider = provider,
+            model = prefs.getString("model.${provider.name}", null).orEmpty(),
+            goal = prefs.getString("goal", null) ?: GOALS.first(),
+            connected = AiProvider.entries.filter { keyFile(it).baseFile.exists() }.toSet(),
+        )
+    }
+
+    /** Switches the chat to [p] (already connected); starts a new conversation. */
+    fun use(p: AiProvider) {
+        if (p == settings.value.provider) return
+        prefs.edit().putString("provider", p.name).apply()
+        _settings.value = readSettings()
+        resetChat()
+    }
 
     fun setGoal(goal: String) {
         prefs.edit().putString("goal", goal.trim().ifEmpty { GOALS.first() }).apply()
@@ -72,7 +99,7 @@ internal class AiAssistant(private val context: Context, private val container: 
     }
 
     fun setModel(model: String) {
-        prefs.edit().putString("model", model).apply()
+        prefs.edit().putString("model.${settings.value.provider.name}", model).apply()
         _settings.value = readSettings()
         resetChat()
     }
@@ -85,18 +112,22 @@ internal class AiAssistant(private val context: Context, private val container: 
         val models = AiModels.parse(provider, status, body)
         if (models == null) return if (status == 401 || status == 400 || status == 403) "${provider.title} didn't accept that key." else "${provider.title} answered with error $status."
         val model = AiModels.pick(provider, models) ?: return "Your key works, but no chat models are available to it."
-        saveKey(trimmed)
-        prefs.edit().putString("provider", provider.name).putString("model", model).putString("models", models.joinToString("\n")).apply()
+        saveKey(provider, trimmed)
+        prefs.edit().putString("provider", provider.name).putString("model.${provider.name}", model).putString("models.${provider.name}", models.joinToString("\n")).apply()
         _settings.value = readSettings()
         resetChat()
         return null
     }
 
-    fun models(): List<String> = prefs.getString("models", null)?.split("\n")?.filter { it.isNotBlank() }.orEmpty()
+    fun models(p: AiProvider = settings.value.provider): List<String> =
+        prefs.getString("models.${p.name}", null)?.split("\n")?.filter { it.isNotBlank() }.orEmpty()
 
-    fun disconnect() {
-        keyFile.delete()
-        prefs.edit().remove("model").remove("models").apply()
+    /** Forgets [p]'s key; the chat moves to the other provider if that one is connected. */
+    fun disconnect(p: AiProvider = settings.value.provider) {
+        keyFile(p).delete()
+        prefs.edit().remove("model.${p.name}").remove("models.${p.name}").apply()
+        val other = AiProvider.entries.firstOrNull { it != p && keyFile(it).baseFile.exists() }
+        if (settings.value.provider == p && other != null) prefs.edit().putString("provider", other.name).apply()
         _settings.value = readSettings()
         resetChat()
     }
@@ -112,7 +143,7 @@ internal class AiAssistant(private val context: Context, private val container: 
     fun ask(question: String) {
         if (question.isBlank() || _busy.value) return
         val s = settings.value
-        val key = loadKey() ?: return
+        val key = loadKey(s.provider) ?: return
         val c = chat ?: AiChat(s.provider, s.model, key).also { chat = it }
         _busy.value = true
         job = container.scope.launch {
@@ -199,7 +230,8 @@ internal class AiAssistant(private val context: Context, private val container: 
         }
     }
 
-    private fun saveKey(key: String) {
+    private fun saveKey(p: AiProvider, key: String) {
+        val keyFile = keyFile(p)
         val bytes = Cipher.getInstance("AES/GCM/NoPadding").run {
             init(Cipher.ENCRYPT_MODE, secret(true))
             iv + doFinal(key.toByteArray())
@@ -214,7 +246,8 @@ internal class AiAssistant(private val context: Context, private val container: 
         }
     }
 
-    private fun loadKey(): String? = runCatching {
+    private fun loadKey(p: AiProvider): String? = runCatching {
+        val keyFile = keyFile(p)
         if (!keyFile.baseFile.exists()) return null
         val bytes = keyFile.readFully()
         Cipher.getInstance("AES/GCM/NoPadding").run {
