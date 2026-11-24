@@ -1,9 +1,14 @@
 name: Android build
 
+# Pull requests only: merging to main doesn't rebuild, because the release workflow already runs
+# the same checks, lint and builds before publishing. Changes that only touch the Apple apps,
+# scripts or docs skip it. Run it by hand from the Actions tab whenever you like.
 on:
   pull_request:
-  push:
-    branches: [main, codex/repulse-preview]
+    paths-ignore:
+      - "ios/**"
+      - "scripts/**"
+      - "**/*.md"
   workflow_dispatch:
 
 permissions:
@@ -49,8 +54,9 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@4d9f0ba0025fe599b4ebab900eb7f3a1d93ef4c2 # v5.0.0
         with:
-          # Only pushes to main write the shared cache; PRs (including forks) read it.
-          cache-read-only: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+          # Private repo without forks: every run may save the cache, so later pushes to the same
+          # pull request start warm.
+          cache-read-only: false
 
       - name: Build, unit test, lint and assemble
         run: |

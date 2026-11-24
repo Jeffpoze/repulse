@@ -1,8 +1,8 @@
 name: Android instrumented tests
 
+# On-device tests on two emulators are the slowest job (two machines at once), so they run only
+# when started by hand from the Actions tab, e.g. before a bigger release.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:

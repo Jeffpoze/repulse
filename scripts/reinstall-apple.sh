@@ -2,12 +2,13 @@
 # Keeps REPULSE on iPhone and Apple Watch Ultra 2 from expiring. Apps signed with a free Apple account
 # stop opening after 7 days, so this re-signs and reinstalls when either device's installed build has
 # under 2 days left. Your workout data stays: installing over the app preserves its local database.
-# Run it by hand or daily from launchd (see app.repulse.ios.reinstall.plist next to it).
+# Run it by hand, or let launchd run it every few hours (see app.repulse.ios.reinstall.plist next to it).
 #   scripts/reinstall-apple.sh          reinstall only when needed
 #   scripts/reinstall-apple.sh --force  reinstall both now
 set -euo pipefail
 export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 export LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8
+export JAVA_HOME="${JAVA_HOME:-/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home}"
 cd "$(dirname "$0")/.."
 
 IPHONE_UDID="${IPHONE_UDID:-00008150-00022D122644401C}"
@@ -123,18 +124,27 @@ team=$(security find-certificate -c "Apple Development" -p | openssl x509 -noout
 mkdir -p "$DD"
 log "Re-signing REPULSE with team $team from $(git rev-parse --abbrev-ref HEAD) @ $(git rev-parse --short HEAD)"
 
+# The apps link the shared Kotlin code; rebuild it so they never ship stale logic.
+./gradlew -q --console=plain :shared:assembleRepulseCoreDebugXCFramework
+xcodegen generate --spec ios/project.yml --quiet
+
 # Refresh Watch first so the iPhone bundle embeds the freshest Watch provisioning profile too.
-if (( watch_ok )); then
-  build_watch
+install_watch() {
+  build_watch || return 1
   w_exp=$(watch_profiles)
   if (( $(seconds_left "$w_exp") < MIN_LEFT )); then
     clear_expiring_profiles
-    build_watch
+    build_watch || return 1
     w_exp=$(watch_profiles)
   fi
-  xcrun devicectl device install app --device "$WATCH_UDID" "$WATCH_APP" > /dev/null
+  xcrun devicectl device install app --device "$WATCH_UDID" "$WATCH_APP" > /dev/null || return 1
   echo "$w_exp" > "$WATCH_STAMP"
   log "Installed RepulseWatch on Apple Watch Ultra 2. Good until $w_exp."
+}
+
+# A locked or sleeping watch must not stop the iPhone install; it's retried next run.
+if (( watch_ok )); then
+  install_watch || log "Apple Watch Ultra 2 install failed (it may be locked); will retry next run."
 elif (( need_watch )); then
   log "Apple Watch Ultra 2 not reachable yet; will retry next run."
 fi
