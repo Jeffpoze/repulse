@@ -72,6 +72,8 @@ object Routes {
     const val EQUIPMENT = "equipment"
     const val ROUTINES = "routines"
     const val CATALOG = "catalog"
+    const val SAVED_ROUTES = "saved-routes"
+    fun savedRoute(id: String) = "saved-route/$id"
     fun session(id: SessionId) = "session/${id.value}"
     fun routine(id: RoutineId) = "routine/${id.value}"
     const val NEW_ROUTINE = "routine/"
@@ -121,6 +123,8 @@ fun RepulseNav() {
                 r == Routes.ROUTINES -> RoutinesScreen(nav)
                 r.startsWith("routine/") -> RoutineEditScreen(nav, r.removePrefix("routine/").takeIf { it.isNotEmpty() }?.let { RoutineId(it) })
                 r == Routes.CATALOG -> CatalogScreen(nav)
+                r == Routes.SAVED_ROUTES -> SavedRoutesScreen(nav)
+                r.startsWith("saved-route/") -> SavedRouteScreen(nav, r.removePrefix("saved-route/"))
                 else -> HomeScreen(nav)
             }
         }
