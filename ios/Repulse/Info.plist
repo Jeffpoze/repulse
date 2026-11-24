@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>$(PRODUCT_NAME)</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>1.0</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>app.repulse.ios</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>repulse</string>
+			</array>
+		</dict>
+	</array>
+	<key>CFBundleVersion</key>
+	<string>1</string>
+	<key>NSCameraUsageDescription</key>
+	<string>REPULSE uses the camera to scan your NutriJournal pairing QR code.</string>
+	<key>NSHealthShareUsageDescription</key>
+	<string>REPULSE reads body weight, heart rate, energy, workouts, steps and distance when you connect Apple Health.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>REPULSE shares your manually entered weight and the workouts, heart rate, energy, distance and GPS routes you save.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>REPULSE keeps recording your GPS route, pace and distance in the background while your phone is locked or you switch apps.</string>
+	<key>NSMotionUsageDescription</key>
+	<string>REPULSE counts steps during outdoor walks and detects walks when walk reminders are enabled.</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
+	<key>NSSupportsLiveActivitiesFrequentUpdates</key>
+	<true/>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+	</array>
+</dict>
+</plist>

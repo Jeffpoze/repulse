@@ -11,3 +11,8 @@ captures/
 *.jks
 dist/
 !signing/debug.keystore
+
+# Xcode build output
+ios/build/
+ios/build-device/
+ios/**/xcuserdata/

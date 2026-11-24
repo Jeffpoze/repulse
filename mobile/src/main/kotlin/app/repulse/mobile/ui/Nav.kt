@@ -141,6 +141,9 @@ fun RepulseNav() {
                 .background(MaterialTheme.colorScheme.background),
         )
 
+        // The AI coach: a floating button over every screen.
+        AiBubble(route)
+
         // The last five seconds of a rest, big over whatever screen is open.
         RestCountdownOverlay()
     }

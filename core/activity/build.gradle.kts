@@ -23,6 +23,7 @@ kotlin {
 
 dependencies {
     api(project(":core:workout"))
+    api(project(":core:fitness"))
     implementation(libs.androidx.core.ktx)
     implementation("com.google.android.gms:play-services-location:21.4.0")
     implementation(libs.kotlinx.coroutines.android)
