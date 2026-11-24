@@ -93,28 +93,10 @@ fun elevationGain(points: List<RoutePoint>): Double? {
 /** Great-circle distance between two fixes in metres. */
 fun distanceMeters(a: RoutePoint, b: RoutePoint): Double {
     val r = 6_371_008.8
-    val p1 = Math.toRadians(a.latitude)
-    val p2 = Math.toRadians(b.latitude)
+    val p1 = a.latitude * kotlin.math.PI / 180
+    val p2 = b.latitude * kotlin.math.PI / 180
     val dp = p2 - p1
-    val dl = Math.toRadians(b.longitude - a.longitude)
+    val dl = (b.longitude - a.longitude) * kotlin.math.PI / 180
     val h = sin(dp / 2) * sin(dp / 2) + cos(p1) * cos(p2) * sin(dl / 2) * sin(dl / 2)
     return 2 * r * asin(sqrt(h.coerceIn(0.0, 1.0)))
-}
-
-/** The route as GPX 1.1, for other apps (Strava, maps). One track segment per [RouteStats.segments]. */
-fun routeGpx(name: String, points: List<RoutePoint>): String = buildString {
-    fun esc(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
-    append("""<?xml version="1.0" encoding="UTF-8"?>""").append('\n')
-    append("""<gpx version="1.1" creator="REPULSE" xmlns="http://www.topografix.com/GPX/1/1">""").append('\n')
-    append("  <trk><name>").append(esc(name)).append("</name>\n")
-    for (segment in routeStats(points).segments) {
-        append("    <trkseg>\n")
-        for (p in segment) {
-            append("      <trkpt lat=\"%.7f\" lon=\"%.7f\">".format(java.util.Locale.ROOT, p.latitude, p.longitude))
-            p.altitudeM?.let { append("<ele>%.1f</ele>".format(java.util.Locale.ROOT, it)) }
-            append("<time>").append(java.time.Instant.ofEpochMilli(p.epochMs)).append("</time></trkpt>\n")
-        }
-        append("    </trkseg>\n")
-    }
-    append("  </trk>\n</gpx>\n")
 }

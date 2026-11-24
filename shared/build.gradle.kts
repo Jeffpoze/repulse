@@ -18,6 +18,7 @@ kotlin {
             export(project(":core:model"))
             export(project(":core:workout"))
             export(project(":core:sync"))
+            export(project(":core:fitness"))
             xcf.add(this)
         }
     }
@@ -30,6 +31,7 @@ kotlin {
             api(project(":core:model"))
             api(project(":core:workout"))
             api(project(":core:sync"))
+            api(project(":core:fitness"))
         }
     }
 }

@@ -24,3 +24,8 @@ internal fun pad2(n: Long): String = if (n < 10) "0$n" else n.toString()
 
 /** The current moment. */
 expect fun instantNow(): Instant
+
+/** A simple lock for code called from more than one thread. */
+expect class SyncLock() {
+    fun <T> locked(block: () -> T): T
+}

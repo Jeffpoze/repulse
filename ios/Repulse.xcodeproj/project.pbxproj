@@ -7,20 +7,42 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		09C821C9AE77D7C2BFD9C6E1 /* RepulseWatchWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C8FAC2E486EB8DD21E7C3A4 /* RepulseWatchWidgets.swift */; };
+		10F27A441C02375EA184B50E /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAD526A6DB335634F9773C8B /* Components.swift */; };
+		1C94BE4D41F0FE1165D21B04 /* WatchHealth.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA23DABD9F96B6477DB3C574 /* WatchHealth.swift */; };
+		1DE30C9B9E9F0BF9D5948AD2 /* RepulseCore.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = 1D76B1FE1457C80EFABD617B /* RepulseCore.xcframework */; };
 		29E941B628E52F9757123DD8 /* WorkoutFlowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30CD7AED3F054D3C8A6BFF8A /* WorkoutFlowTests.swift */; };
 		2F13E744E66B922A90880F6E /* LiveWorkoutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11C94A99DA85B0AEB13A0C04 /* LiveWorkoutView.swift */; };
 		36F852FE1619DD294E664BA5 /* RepulseWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF5A45B86F253079FC3CAA67 /* RepulseWidgets.swift */; };
+		3C920E2238E90AC4949AA937 /* RepulseWatchWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 8A8151F6A9F032B177AA5845 /* RepulseWatchWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		43431D325633458EF394161B /* Pr3000View.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4DC88849ECEBA08A792905E1 /* Pr3000View.swift */; };
+		43AAC950ECF9563CB32BFDDC /* AICoach.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDFDFBF499D840FC24A99D21 /* AICoach.swift */; };
 		442A0BAA0133331B6326330D /* WorkoutActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24B677AADA4380D4CF2060D6 /* WorkoutActivity.swift */; };
-		5279326333F8A81342B73F1F /* ChoicesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74BBCCC0F72D3BF909D8F986 /* ChoicesView.swift */; };
+		66A4CBED8CD514DFF2ABE0ED /* Pr3000Schematic.swift in Sources */ = {isa = PBXBuildFile; fileRef = A57E690E9E7AABB263A272ED /* Pr3000Schematic.swift */; };
+		68E88BF51FA029E0612B9641 /* WorkoutChoicesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC25C1442F8A29CA4F14786A /* WorkoutChoicesView.swift */; };
 		6952CC8B127EB0F8818FE8EE /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 91714216AFAE3D5E678DAE5B /* Assets.xcassets */; };
+		70D2538440E12FBCA1C32972 /* WatchWorkoutStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3C2A4FBCF19E215B635E758 /* WatchWorkoutStore.swift */; };
 		7747E9736314E5D4181AC38C /* RepulseApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BAE5CF399FB422B20FF280B /* RepulseApp.swift */; };
+		7AD25BEA877C83B1CF279D41 /* SetWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1A33651475DBABDE147C01 /* SetWidgets.swift */; };
+		841F942C061F46A99DC21BCA /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = D5E5AB4A866A8FC93B5EF017 /* Assets.xcassets */; };
+		87488CC77C8DCAFE32A89305 /* NutriJournalSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72C745E471CDE1DCAE76D6B0 /* NutriJournalSync.swift */; };
+		8E3A9B18038A4CE52C8EE385 /* WatchActionIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2B1223EA0496AD76F5D1CF4 /* WatchActionIntents.swift */; };
+		8E7C3649A13EA6B7AB4DC9BE /* Glyphs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F936406D6A5FFBC9E41467A /* Glyphs.swift */; };
 		93C7C89032617BA23CB61E68 /* HistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 909FCA83F5F4C0D9C89986FB /* HistoryView.swift */; };
+		9F537E9D9FB23277B564C694 /* OutdoorTracking.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CB5BE2BBDAFD27764834BF9 /* OutdoorTracking.swift */; };
 		A2116696CDD8C6844D58F7CC /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4332328948378BDD009A8CA4 /* Theme.swift */; };
 		A7058D4481E45DB0360AC47A /* RepulseWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = FBBECAF528E2753396968B34 /* RepulseWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		ACEE0230EFA847CAA6953979 /* RepulseWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = EE486F732387FACD851EA976 /* RepulseWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		B480434116A250C2AB2EF696 /* WorkoutStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A72832EC3D167BC5ACC63415 /* WorkoutStore.swift */; };
 		BC66BF361C07041EFF38A1B1 /* WorkoutActionsStub.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9EB39BE2B63DFE184B25CFE6 /* WorkoutActionsStub.swift */; };
 		BD8D8BE715295D1F5362F500 /* WorkoutActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24B677AADA4380D4CF2060D6 /* WorkoutActivity.swift */; };
+		C9BF49A2CD0675F2EBB93166 /* RepulseWatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 098ECA3EF675D23EE1D69CF0 /* RepulseWatchApp.swift */; };
+		D02C51F5D08C00E4D1938FEE /* ManageViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0879FD747446207F3C55003F /* ManageViews.swift */; };
+		D1DBFC52517C32479AEC7795 /* WorkoutMotion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A23EBD84627A736A15065A0 /* WorkoutMotion.swift */; };
+		D4627500D543203E06164E58 /* AppleHealth.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF169B01CE6C69DA811A226B /* AppleHealth.swift */; };
+		E0284AFF1BD28416345E1AF5 /* WatchLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A82F9A19EA2E2251B44D2BB /* WatchLink.swift */; };
 		ECACDAB9774106B63FC049ED /* RepulseCore.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = 1D76B1FE1457C80EFABD617B /* RepulseCore.xcframework */; };
+		F9D57EF3CB3526B6A6F87B42 /* WatchDesign.swift in Sources */ = {isa = PBXBuildFile; fileRef = 143ED35AB5C041EC1E450957 /* WatchDesign.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -31,12 +53,26 @@
 			remoteGlobalIDString = 2C75FE61A0D9EDBC95882741;
 			remoteInfo = RepulseWidgets;
 		};
+		3742B66A8A9A99E0752F30D1 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = B0F9F00CDABB3100CE181076 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = F71533B1D0A4C5CD855E5C71;
+			remoteInfo = RepulseWatchWidgets;
+		};
 		AE3BB3A1CA3CA2B975CCE0C2 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = B0F9F00CDABB3100CE181076 /* Project object */;
 			proxyType = 1;
 			remoteGlobalIDString = 0A76EB466C172F31B38402B1;
 			remoteInfo = Repulse;
+		};
+		C386848FB695989A71EA10A6 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = B0F9F00CDABB3100CE181076 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A4EEBC22DCEA01D63F8D7DEA;
+			remoteInfo = RepulseWatch;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -52,28 +88,84 @@
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		5CD94AF8ACEE69B1A25511F1 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				3C920E2238E90AC4949AA937 /* RepulseWatchWidgets.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		8293131D4449B3D666DEE241 /* Embed Watch Content */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
+			dstSubfolderSpec = 16;
+			files = (
+				ACEE0230EFA847CAA6953979 /* RepulseWatch.app in Embed Watch Content */,
+			);
+			name = "Embed Watch Content";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		0879FD747446207F3C55003F /* ManageViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ManageViews.swift; sourceTree = "<group>"; };
+		098ECA3EF675D23EE1D69CF0 /* RepulseWatchApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RepulseWatchApp.swift; sourceTree = "<group>"; };
 		11C94A99DA85B0AEB13A0C04 /* LiveWorkoutView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveWorkoutView.swift; sourceTree = "<group>"; };
+		143ED35AB5C041EC1E450957 /* WatchDesign.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchDesign.swift; sourceTree = "<group>"; };
 		1584834A1D5C2DA6187364DC /* RepulseUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = RepulseUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		1D76B1FE1457C80EFABD617B /* RepulseCore.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = RepulseCore.xcframework; path = ../shared/build/XCFrameworks/debug/RepulseCore.xcframework; sourceTree = "<group>"; };
 		24B677AADA4380D4CF2060D6 /* WorkoutActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutActivity.swift; sourceTree = "<group>"; };
+		2A23EBD84627A736A15065A0 /* WorkoutMotion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutMotion.swift; sourceTree = "<group>"; };
+		2DCF26C094D0EB5A91CE8823 /* Health.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Health.entitlements; sourceTree = "<group>"; };
 		30CD7AED3F054D3C8A6BFF8A /* WorkoutFlowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutFlowTests.swift; sourceTree = "<group>"; };
 		4332328948378BDD009A8CA4 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		4DC88849ECEBA08A792905E1 /* Pr3000View.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Pr3000View.swift; sourceTree = "<group>"; };
+		5C8FAC2E486EB8DD21E7C3A4 /* RepulseWatchWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RepulseWatchWidgets.swift; sourceTree = "<group>"; };
+		5F936406D6A5FFBC9E41467A /* Glyphs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glyphs.swift; sourceTree = "<group>"; };
 		6BAE5CF399FB422B20FF280B /* RepulseApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RepulseApp.swift; sourceTree = "<group>"; };
-		74BBCCC0F72D3BF909D8F986 /* ChoicesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChoicesView.swift; sourceTree = "<group>"; };
+		72C745E471CDE1DCAE76D6B0 /* NutriJournalSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NutriJournalSync.swift; sourceTree = "<group>"; };
+		7A1A33651475DBABDE147C01 /* SetWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetWidgets.swift; sourceTree = "<group>"; };
+		7CB5BE2BBDAFD27764834BF9 /* OutdoorTracking.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutdoorTracking.swift; sourceTree = "<group>"; };
+		8A8151F6A9F032B177AA5845 /* RepulseWatchWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = RepulseWatchWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		909FCA83F5F4C0D9C89986FB /* HistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryView.swift; sourceTree = "<group>"; };
 		91714216AFAE3D5E678DAE5B /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		9A82F9A19EA2E2251B44D2BB /* WatchLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchLink.swift; sourceTree = "<group>"; };
 		9EB39BE2B63DFE184B25CFE6 /* WorkoutActionsStub.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutActionsStub.swift; sourceTree = "<group>"; };
+		A57E690E9E7AABB263A272ED /* Pr3000Schematic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Pr3000Schematic.swift; sourceTree = "<group>"; };
+		A58BCDDFE9C526CBDBA11080 /* Health.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Health.entitlements; sourceTree = "<group>"; };
 		A72832EC3D167BC5ACC63415 /* WorkoutStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutStore.swift; sourceTree = "<group>"; };
+		A7E652E3E0134E8D44FBA66B /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		AA23DABD9F96B6477DB3C574 /* WatchHealth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchHealth.swift; sourceTree = "<group>"; };
+		B0517AC148C44C845C657C9F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		BC25C1442F8A29CA4F14786A /* WorkoutChoicesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutChoicesView.swift; sourceTree = "<group>"; };
+		BDFDFBF499D840FC24A99D21 /* AICoach.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AICoach.swift; sourceTree = "<group>"; };
+		C2B1223EA0496AD76F5D1CF4 /* WatchActionIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchActionIntents.swift; sourceTree = "<group>"; };
+		CAD526A6DB335634F9773C8B /* Components.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Components.swift; sourceTree = "<group>"; };
+		D5E5AB4A866A8FC93B5EF017 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		D97349D5DF8EB6E46A81196E /* Repulse.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Repulse.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		DF169B01CE6C69DA811A226B /* AppleHealth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleHealth.swift; sourceTree = "<group>"; };
+		E6D46B852ABB52B20D2AAF71 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		EE486F732387FACD851EA976 /* RepulseWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = RepulseWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		F3C2A4FBCF19E215B635E758 /* WatchWorkoutStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchWorkoutStore.swift; sourceTree = "<group>"; };
 		F61460AE1E5F271609114FBF /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		FBBECAF528E2753396968B34 /* RepulseWidgets.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = RepulseWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		FF5A45B86F253079FC3CAA67 /* RepulseWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RepulseWidgets.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		3E07519DCDE6715ABA274B0B /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1DE30C9B9E9F0BF9D5948AD2 /* RepulseCore.xcframework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		CA0EDDA24FB847EA4EDF45FD /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -85,15 +177,44 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		123777F343FCEF779BE91DB8 /* RepulseWatch */ = {
+			isa = PBXGroup;
+			children = (
+				D5E5AB4A866A8FC93B5EF017 /* Assets.xcassets */,
+				2DCF26C094D0EB5A91CE8823 /* Health.entitlements */,
+				B0517AC148C44C845C657C9F /* Info.plist */,
+				098ECA3EF675D23EE1D69CF0 /* RepulseWatchApp.swift */,
+				C2B1223EA0496AD76F5D1CF4 /* WatchActionIntents.swift */,
+				143ED35AB5C041EC1E450957 /* WatchDesign.swift */,
+				AA23DABD9F96B6477DB3C574 /* WatchHealth.swift */,
+				F3C2A4FBCF19E215B635E758 /* WatchWorkoutStore.swift */,
+				2A23EBD84627A736A15065A0 /* WorkoutMotion.swift */,
+			);
+			path = RepulseWatch;
+			sourceTree = "<group>";
+		};
 		41DE7B263474723E67D53E46 /* Repulse */ = {
 			isa = PBXGroup;
 			children = (
+				BDFDFBF499D840FC24A99D21 /* AICoach.swift */,
+				DF169B01CE6C69DA811A226B /* AppleHealth.swift */,
 				91714216AFAE3D5E678DAE5B /* Assets.xcassets */,
-				74BBCCC0F72D3BF909D8F986 /* ChoicesView.swift */,
+				CAD526A6DB335634F9773C8B /* Components.swift */,
+				5F936406D6A5FFBC9E41467A /* Glyphs.swift */,
+				A58BCDDFE9C526CBDBA11080 /* Health.entitlements */,
 				909FCA83F5F4C0D9C89986FB /* HistoryView.swift */,
+				A7E652E3E0134E8D44FBA66B /* Info.plist */,
 				11C94A99DA85B0AEB13A0C04 /* LiveWorkoutView.swift */,
+				0879FD747446207F3C55003F /* ManageViews.swift */,
+				72C745E471CDE1DCAE76D6B0 /* NutriJournalSync.swift */,
+				7CB5BE2BBDAFD27764834BF9 /* OutdoorTracking.swift */,
+				A57E690E9E7AABB263A272ED /* Pr3000Schematic.swift */,
+				4DC88849ECEBA08A792905E1 /* Pr3000View.swift */,
 				6BAE5CF399FB422B20FF280B /* RepulseApp.swift */,
+				7A1A33651475DBABDE147C01 /* SetWidgets.swift */,
 				4332328948378BDD009A8CA4 /* Theme.swift */,
+				9A82F9A19EA2E2251B44D2BB /* WatchLink.swift */,
+				BC25C1442F8A29CA4F14786A /* WorkoutChoicesView.swift */,
 				A72832EC3D167BC5ACC63415 /* WorkoutStore.swift */,
 			);
 			path = Repulse;
@@ -104,6 +225,8 @@
 			children = (
 				41DE7B263474723E67D53E46 /* Repulse */,
 				C7C66410E34846AE1CE45D11 /* RepulseUITests */,
+				123777F343FCEF779BE91DB8 /* RepulseWatch */,
+				C815DCF8AB91CDD259850D82 /* RepulseWatchWidgets */,
 				C28B1E51DAD06FFC11B761C4 /* RepulseWidgets */,
 				87A641452BA765CB4432AE9B /* Shared */,
 				73C28A93B0F8EAF16F361A8C /* Frameworks */,
@@ -116,6 +239,8 @@
 			children = (
 				D97349D5DF8EB6E46A81196E /* Repulse.app */,
 				1584834A1D5C2DA6187364DC /* RepulseUITests.xctest */,
+				EE486F732387FACD851EA976 /* RepulseWatch.app */,
+				8A8151F6A9F032B177AA5845 /* RepulseWatchWidgets.appex */,
 				FBBECAF528E2753396968B34 /* RepulseWidgets.appex */,
 			);
 			name = Products;
@@ -155,6 +280,15 @@
 			path = RepulseUITests;
 			sourceTree = "<group>";
 		};
+		C815DCF8AB91CDD259850D82 /* RepulseWatchWidgets */ = {
+			isa = PBXGroup;
+			children = (
+				E6D46B852ABB52B20D2AAF71 /* Info.plist */,
+				5C8FAC2E486EB8DD21E7C3A4 /* RepulseWatchWidgets.swift */,
+			);
+			path = RepulseWatchWidgets;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -166,11 +300,13 @@
 				06F1BD9B51BD437EC6960EA9 /* Resources */,
 				CA0EDDA24FB847EA4EDF45FD /* Frameworks */,
 				41C5EFEE38C23D2858E5F89B /* Embed Foundation Extensions */,
+				8293131D4449B3D666DEE241 /* Embed Watch Content */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 				059A7648AC9B6C9A6C0ED5DA /* PBXTargetDependency */,
+				EC3EDB0DED78A96011DF326A /* PBXTargetDependency */,
 			);
 			name = Repulse;
 			packageProductDependencies = (
@@ -196,6 +332,27 @@
 			productReference = FBBECAF528E2753396968B34 /* RepulseWidgets.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		A4EEBC22DCEA01D63F8D7DEA /* RepulseWatch */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F5B5F5E30B6483558E51701F /* Build configuration list for PBXNativeTarget "RepulseWatch" */;
+			buildPhases = (
+				736B6AE4930E6B0C4641E213 /* Sources */,
+				A2DB0A3CE2A2030527856416 /* Resources */,
+				3E07519DCDE6715ABA274B0B /* Frameworks */,
+				5CD94AF8ACEE69B1A25511F1 /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				B89D3F3214D342D1CEAAF4D9 /* PBXTargetDependency */,
+			);
+			name = RepulseWatch;
+			packageProductDependencies = (
+			);
+			productName = RepulseWatch;
+			productReference = EE486F732387FACD851EA976 /* RepulseWatch.app */;
+			productType = "com.apple.product-type.application";
+		};
 		C268C0AAE4E8AFF4AC517C5B /* RepulseUITests */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 423167A332DA7B129FA3E0E8 /* Build configuration list for PBXNativeTarget "RepulseUITests" */;
@@ -214,6 +371,23 @@
 			productReference = 1584834A1D5C2DA6187364DC /* RepulseUITests.xctest */;
 			productType = "com.apple.product-type.bundle.ui-testing";
 		};
+		F71533B1D0A4C5CD855E5C71 /* RepulseWatchWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C8AC9C71FD96E817DEE4858E /* Build configuration list for PBXNativeTarget "RepulseWatchWidgets" */;
+			buildPhases = (
+				DFA71A65CC867C07D8ADC8FD /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = RepulseWatchWidgets;
+			packageProductDependencies = (
+			);
+			productName = RepulseWatchWidgets;
+			productReference = 8A8151F6A9F032B177AA5845 /* RepulseWatchWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -231,10 +405,18 @@
 						DevelopmentTeam = "";
 						ProvisioningStyle = Automatic;
 					};
+					A4EEBC22DCEA01D63F8D7DEA = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Automatic;
+					};
 					C268C0AAE4E8AFF4AC517C5B = {
 						DevelopmentTeam = "";
 						ProvisioningStyle = Automatic;
 						TestTargetID = 0A76EB466C172F31B38402B1;
+					};
+					F71533B1D0A4C5CD855E5C71 = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Automatic;
 					};
 				};
 			};
@@ -253,6 +435,8 @@
 			projectRoot = "";
 			targets = (
 				0A76EB466C172F31B38402B1 /* Repulse */,
+				A4EEBC22DCEA01D63F8D7DEA /* RepulseWatch */,
+				F71533B1D0A4C5CD855E5C71 /* RepulseWatchWidgets */,
 				2C75FE61A0D9EDBC95882741 /* RepulseWidgets */,
 				C268C0AAE4E8AFF4AC517C5B /* RepulseUITests */,
 			);
@@ -265,6 +449,14 @@
 			buildActionMask = 2147483647;
 			files = (
 				6952CC8B127EB0F8818FE8EE /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A2DB0A3CE2A2030527856416 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				841F942C061F46A99DC21BCA /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -283,13 +475,37 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				5279326333F8A81342B73F1F /* ChoicesView.swift in Sources */,
+				43AAC950ECF9563CB32BFDDC /* AICoach.swift in Sources */,
+				D4627500D543203E06164E58 /* AppleHealth.swift in Sources */,
+				10F27A441C02375EA184B50E /* Components.swift in Sources */,
+				8E7C3649A13EA6B7AB4DC9BE /* Glyphs.swift in Sources */,
 				93C7C89032617BA23CB61E68 /* HistoryView.swift in Sources */,
 				2F13E744E66B922A90880F6E /* LiveWorkoutView.swift in Sources */,
+				D02C51F5D08C00E4D1938FEE /* ManageViews.swift in Sources */,
+				87488CC77C8DCAFE32A89305 /* NutriJournalSync.swift in Sources */,
+				9F537E9D9FB23277B564C694 /* OutdoorTracking.swift in Sources */,
+				66A4CBED8CD514DFF2ABE0ED /* Pr3000Schematic.swift in Sources */,
+				43431D325633458EF394161B /* Pr3000View.swift in Sources */,
 				7747E9736314E5D4181AC38C /* RepulseApp.swift in Sources */,
+				7AD25BEA877C83B1CF279D41 /* SetWidgets.swift in Sources */,
 				A2116696CDD8C6844D58F7CC /* Theme.swift in Sources */,
+				E0284AFF1BD28416345E1AF5 /* WatchLink.swift in Sources */,
 				442A0BAA0133331B6326330D /* WorkoutActivity.swift in Sources */,
+				68E88BF51FA029E0612B9641 /* WorkoutChoicesView.swift in Sources */,
 				B480434116A250C2AB2EF696 /* WorkoutStore.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		736B6AE4930E6B0C4641E213 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C9BF49A2CD0675F2EBB93166 /* RepulseWatchApp.swift in Sources */,
+				8E3A9B18038A4CE52C8EE385 /* WatchActionIntents.swift in Sources */,
+				F9D57EF3CB3526B6A6F87B42 /* WatchDesign.swift in Sources */,
+				1C94BE4D41F0FE1165D21B04 /* WatchHealth.swift in Sources */,
+				70D2538440E12FBCA1C32972 /* WatchWorkoutStore.swift in Sources */,
+				D1DBFC52517C32479AEC7795 /* WorkoutMotion.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -303,6 +519,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		DFA71A65CC867C07D8ADC8FD /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				09C821C9AE77D7C2BFD9C6E1 /* RepulseWatchWidgets.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -311,25 +535,55 @@
 			target = 2C75FE61A0D9EDBC95882741 /* RepulseWidgets */;
 			targetProxy = 2937D061952CB545F22080C7 /* PBXContainerItemProxy */;
 		};
+		B89D3F3214D342D1CEAAF4D9 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = F71533B1D0A4C5CD855E5C71 /* RepulseWatchWidgets */;
+			targetProxy = 3742B66A8A9A99E0752F30D1 /* PBXContainerItemProxy */;
+		};
 		C042CAE100EE03894EF609AF /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = 0A76EB466C172F31B38402B1 /* Repulse */;
 			targetProxy = AE3BB3A1CA3CA2B975CCE0C2 /* PBXContainerItemProxy */;
 		};
+		EC3EDB0DED78A96011DF326A /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A4EEBC22DCEA01D63F8D7DEA /* RepulseWatch */;
+			targetProxy = C386848FB695989A71EA10A6 /* PBXContainerItemProxy */;
+		};
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
+		0A7B32E7F8326D6B06ECB332 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				INFOPLIST_FILE = RepulseWatchWidgets/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.repulse.ios.watchkitapp.widgets;
+				PRODUCT_NAME = RepulseWatchWidgets;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = 4;
+			};
+			name = Release;
+		};
 		0BE0BE910EAB9E920CCBEDD5 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Repulse/Health.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				FRAMEWORK_SEARCH_PATHS = (
 					"$(inherited)",
 					"\"../shared/build/XCFrameworks/debug\"",
 				);
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Repulse/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = REPULSE;
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "REPULSE records your route and distance during outdoor workouts.";
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UIStatusBarStyle = UIStatusBarStyleLightContent;
@@ -348,6 +602,26 @@
 			};
 			name = Debug;
 		};
+		0C75FF34DF6C301161492056 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = RepulseWatch/Health.entitlements;
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"\"../shared/build/XCFrameworks/debug\"",
+				);
+				INFOPLIST_FILE = RepulseWatch/Info.plist;
+				OTHER_LDFLAGS = (
+					"-lc++",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.repulse.ios.watchkitapp;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = 4;
+			};
+			name = Debug;
+		};
 		1107256FA4F17558CD73D055 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -362,6 +636,43 @@
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_TARGET_NAME = Repulse;
+			};
+			name = Release;
+		};
+		1DDF9D2BD1FB4925DC3729D3 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				INFOPLIST_FILE = RepulseWatchWidgets/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.repulse.ios.watchkitapp.widgets;
+				PRODUCT_NAME = RepulseWatchWidgets;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = 4;
+			};
+			name = Debug;
+		};
+		24042A4A3B213E04146F57D4 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = RepulseWatch/Health.entitlements;
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"\"../shared/build/XCFrameworks/debug\"",
+				);
+				INFOPLIST_FILE = RepulseWatch/Info.plist;
+				OTHER_LDFLAGS = (
+					"-lc++",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.repulse.ios.watchkitapp;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = 4;
 			};
 			name = Release;
 		};
@@ -406,6 +717,7 @@
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
 				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = x86_64;
+				"EXCLUDED_ARCHS[sdk=watchsimulator*]" = x86_64;
 				GCC_C_LANGUAGE_STANDARD = gnu11;
 				GCC_DYNAMIC_NO_PIC = NO;
 				GCC_NO_COMMON_BLOCKS = YES;
@@ -426,10 +738,10 @@
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = iphoneos;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 5.0;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
 			};
 			name = Debug;
 		};
@@ -523,6 +835,7 @@
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = x86_64;
+				"EXCLUDED_ARCHS[sdk=watchsimulator*]" = x86_64;
 				GCC_C_LANGUAGE_STANDARD = gnu11;
 				GCC_NO_COMMON_BLOCKS = YES;
 				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
@@ -536,10 +849,10 @@
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = iphoneos;
 				SWIFT_COMPILATION_MODE = wholemodule;
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				SWIFT_VERSION = 5.0;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
 			};
 			name = Release;
 		};
@@ -547,13 +860,16 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Repulse/Health.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				FRAMEWORK_SEARCH_PATHS = (
 					"$(inherited)",
 					"\"../shared/build/XCFrameworks/debug\"",
 				);
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Repulse/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = REPULSE;
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "REPULSE records your route and distance during outdoor workouts.";
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UIStatusBarStyle = UIStatusBarStyleLightContent;
@@ -602,11 +918,29 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;
 		};
+		C8AC9C71FD96E817DEE4858E /* Build configuration list for PBXNativeTarget "RepulseWatchWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				1DDF9D2BD1FB4925DC3729D3 /* Debug */,
+				0A7B32E7F8326D6B06ECB332 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
 		F2B7CBA7835E10AFB7628E48 /* Build configuration list for PBXProject "Repulse" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				48DD8F6F1E46A6B1BBAA3B44 /* Debug */,
 				73929FF1D730FBC899807724 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		F5B5F5E30B6483558E51701F /* Build configuration list for PBXNativeTarget "RepulseWatch" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				0C75FF34DF6C301161492056 /* Debug */,
+				24042A4A3B213E04146F57D4 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;

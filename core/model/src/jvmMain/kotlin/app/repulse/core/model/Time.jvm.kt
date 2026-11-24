@@ -11,3 +11,7 @@ actual fun instantOfEpochMs(ms: Long): Instant = java.time.Instant.ofEpochMilli(
 actual fun randomId(): String = java.util.UUID.randomUUID().toString()
 
 actual fun instantNow(): Instant = java.time.Instant.now()
+
+actual class SyncLock actual constructor() {
+    actual fun <T> locked(block: () -> T): T = synchronized(this, block)
+}

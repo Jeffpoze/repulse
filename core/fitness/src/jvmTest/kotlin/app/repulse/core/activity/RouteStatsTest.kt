@@ -53,14 +53,6 @@ class RouteStatsTest {
         assertNull(elevationGain(listOf(north(0, 0))))
     }
 
-    @Test fun gpxHasOneSegmentPerGapAndEscapesTheName() {
-        val gpx = routeGpx("Walk <with> \"friends\" & co", (0..2).map { north(it, it * 10_000L, 90.0) } + (3..4).map { north(it, 200_000L + it * 10_000L) })
-        assertEquals(2, Regex("<trkseg>").findAll(gpx).count())
-        assertEquals(5, Regex("<trkpt ").findAll(gpx).count())
-        assertTrue(gpx.contains("Walk &lt;with&gt; &quot;friends&quot; &amp; co"))
-        assertTrue(gpx.contains("<ele>90.0</ele>"))
-        assertTrue(gpx.contains("lat=\"43.6500000\" lon=\"-79.3800000\""))
-    }
 }
 
 private fun assertEquals(expected: Long, actual: Long, delta: Long) =

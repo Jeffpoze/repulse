@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Runs scripts/reinstall-apple.sh every day at 3:40 AM (or when the Mac next wakes). It only rebuilds when
+     the iPhone or Apple Watch app's signature has under 2 days left. Install: copy to ~/Library/LaunchAgents and
+     `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/app.repulse.ios.reinstall.plist`. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>app.repulse.ios.reinstall</string>
+  <key>ProgramArguments</key>
+  <array><string>/bin/bash</string><string>-lc</string><string>"$HOME/Developer/repulse/scripts/reinstall-apple.sh"</string></array>
+  <key>StartCalendarInterval</key><dict><key>Hour</key><integer>3</integer><key>Minute</key><integer>40</integer></dict>
+  <key>StandardOutPath</key><string>/tmp/repulse-reinstall.log</string>
+  <key>StandardErrorPath</key><string>/tmp/repulse-reinstall.log</string>
+</dict>
+</plist>

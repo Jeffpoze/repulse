@@ -14,3 +14,11 @@ actual fun instantOfEpochMs(ms: Long): Instant = kotlin.time.Instant.fromEpochMi
 actual fun randomId(): String = kotlin.uuid.Uuid.random().toString()
 
 actual fun instantNow(): Instant = kotlin.time.Clock.System.now()
+
+actual class SyncLock actual constructor() {
+    private val lock = platform.Foundation.NSRecursiveLock()
+    actual fun <T> locked(block: () -> T): T {
+        lock.lock()
+        try { return block() } finally { lock.unlock() }
+    }
+}

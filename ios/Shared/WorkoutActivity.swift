@@ -15,13 +15,16 @@ struct WorkoutActivityAttributes: ActivityAttributes {
         var restEnd: Date?
         var restTotalSec: Int
         var heartRate: Int?
+        var cardKind: String = ""
+        var distanceText: String? = nil
+        var fromWatch: Bool = false
     }
 
     var title: String
 }
 
 /// Pause, Resume, Skip rest and End from the lock screen and the Dynamic Island. These run in the
-/// app (a Live Activity intent always does), which owns the workout.
+/// app (a Live Activity intent always does), which owns or mirrors the workout.
 struct WorkoutActionIntent: LiveActivityIntent {
     static var title: LocalizedStringResource = "Workout action"
     static var isDiscoverable = false

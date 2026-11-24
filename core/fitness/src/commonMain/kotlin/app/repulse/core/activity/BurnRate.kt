@@ -10,10 +10,12 @@ const val BURN_RATE_MAX = 20.0
  */
 class BurnRateWindow(private val windowSec: Long = 120, private val minSpanSec: Long = 30) {
     private val points = ArrayDeque<Pair<Long, Int>>()
+    private val lock = app.repulse.core.model.SyncLock()
 
     /** Adds the active calories at [elapsedSec] of active time and returns the current rate. */
-    @Synchronized
-    fun add(elapsedSec: Long, activeKcal: Int): Double? {
+    fun add(elapsedSec: Long, activeKcal: Int): Double? = lock.locked { addLocked(elapsedSec, activeKcal) }
+
+    private fun addLocked(elapsedSec: Long, activeKcal: Int): Double? {
         // Time went backwards: a different workout or a corrected clock. Start over.
         if (points.isNotEmpty() && elapsedSec < points.last().first) points.clear()
         if (points.isEmpty() || elapsedSec > points.last().first) points.addLast(elapsedSec to activeKcal)
