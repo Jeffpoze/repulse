@@ -1,0 +1,617 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		29E941B628E52F9757123DD8 /* WorkoutFlowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30CD7AED3F054D3C8A6BFF8A /* WorkoutFlowTests.swift */; };
+		2F13E744E66B922A90880F6E /* LiveWorkoutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11C94A99DA85B0AEB13A0C04 /* LiveWorkoutView.swift */; };
+		36F852FE1619DD294E664BA5 /* RepulseWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF5A45B86F253079FC3CAA67 /* RepulseWidgets.swift */; };
+		442A0BAA0133331B6326330D /* WorkoutActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24B677AADA4380D4CF2060D6 /* WorkoutActivity.swift */; };
+		5279326333F8A81342B73F1F /* ChoicesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74BBCCC0F72D3BF909D8F986 /* ChoicesView.swift */; };
+		6952CC8B127EB0F8818FE8EE /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 91714216AFAE3D5E678DAE5B /* Assets.xcassets */; };
+		7747E9736314E5D4181AC38C /* RepulseApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BAE5CF399FB422B20FF280B /* RepulseApp.swift */; };
+		93C7C89032617BA23CB61E68 /* HistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 909FCA83F5F4C0D9C89986FB /* HistoryView.swift */; };
+		A2116696CDD8C6844D58F7CC /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4332328948378BDD009A8CA4 /* Theme.swift */; };
+		A7058D4481E45DB0360AC47A /* RepulseWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = FBBECAF528E2753396968B34 /* RepulseWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		B480434116A250C2AB2EF696 /* WorkoutStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A72832EC3D167BC5ACC63415 /* WorkoutStore.swift */; };
+		BC66BF361C07041EFF38A1B1 /* WorkoutActionsStub.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9EB39BE2B63DFE184B25CFE6 /* WorkoutActionsStub.swift */; };
+		BD8D8BE715295D1F5362F500 /* WorkoutActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24B677AADA4380D4CF2060D6 /* WorkoutActivity.swift */; };
+		ECACDAB9774106B63FC049ED /* RepulseCore.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = 1D76B1FE1457C80EFABD617B /* RepulseCore.xcframework */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		2937D061952CB545F22080C7 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = B0F9F00CDABB3100CE181076 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 2C75FE61A0D9EDBC95882741;
+			remoteInfo = RepulseWidgets;
+		};
+		AE3BB3A1CA3CA2B975CCE0C2 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = B0F9F00CDABB3100CE181076 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 0A76EB466C172F31B38402B1;
+			remoteInfo = Repulse;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		41C5EFEE38C23D2858E5F89B /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				A7058D4481E45DB0360AC47A /* RepulseWidgets.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		11C94A99DA85B0AEB13A0C04 /* LiveWorkoutView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveWorkoutView.swift; sourceTree = "<group>"; };
+		1584834A1D5C2DA6187364DC /* RepulseUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = RepulseUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		1D76B1FE1457C80EFABD617B /* RepulseCore.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = RepulseCore.xcframework; path = ../shared/build/XCFrameworks/debug/RepulseCore.xcframework; sourceTree = "<group>"; };
+		24B677AADA4380D4CF2060D6 /* WorkoutActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutActivity.swift; sourceTree = "<group>"; };
+		30CD7AED3F054D3C8A6BFF8A /* WorkoutFlowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutFlowTests.swift; sourceTree = "<group>"; };
+		4332328948378BDD009A8CA4 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		6BAE5CF399FB422B20FF280B /* RepulseApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RepulseApp.swift; sourceTree = "<group>"; };
+		74BBCCC0F72D3BF909D8F986 /* ChoicesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChoicesView.swift; sourceTree = "<group>"; };
+		909FCA83F5F4C0D9C89986FB /* HistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryView.swift; sourceTree = "<group>"; };
+		91714216AFAE3D5E678DAE5B /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		9EB39BE2B63DFE184B25CFE6 /* WorkoutActionsStub.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutActionsStub.swift; sourceTree = "<group>"; };
+		A72832EC3D167BC5ACC63415 /* WorkoutStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutStore.swift; sourceTree = "<group>"; };
+		D97349D5DF8EB6E46A81196E /* Repulse.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Repulse.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		F61460AE1E5F271609114FBF /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		FBBECAF528E2753396968B34 /* RepulseWidgets.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = RepulseWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		FF5A45B86F253079FC3CAA67 /* RepulseWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RepulseWidgets.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		CA0EDDA24FB847EA4EDF45FD /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				ECACDAB9774106B63FC049ED /* RepulseCore.xcframework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		41DE7B263474723E67D53E46 /* Repulse */ = {
+			isa = PBXGroup;
+			children = (
+				91714216AFAE3D5E678DAE5B /* Assets.xcassets */,
+				74BBCCC0F72D3BF909D8F986 /* ChoicesView.swift */,
+				909FCA83F5F4C0D9C89986FB /* HistoryView.swift */,
+				11C94A99DA85B0AEB13A0C04 /* LiveWorkoutView.swift */,
+				6BAE5CF399FB422B20FF280B /* RepulseApp.swift */,
+				4332328948378BDD009A8CA4 /* Theme.swift */,
+				A72832EC3D167BC5ACC63415 /* WorkoutStore.swift */,
+			);
+			path = Repulse;
+			sourceTree = "<group>";
+		};
+		4967515C76864D862B2009DF = {
+			isa = PBXGroup;
+			children = (
+				41DE7B263474723E67D53E46 /* Repulse */,
+				C7C66410E34846AE1CE45D11 /* RepulseUITests */,
+				C28B1E51DAD06FFC11B761C4 /* RepulseWidgets */,
+				87A641452BA765CB4432AE9B /* Shared */,
+				73C28A93B0F8EAF16F361A8C /* Frameworks */,
+				5ACFEAF276B8CEDBA08434C8 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		5ACFEAF276B8CEDBA08434C8 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				D97349D5DF8EB6E46A81196E /* Repulse.app */,
+				1584834A1D5C2DA6187364DC /* RepulseUITests.xctest */,
+				FBBECAF528E2753396968B34 /* RepulseWidgets.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		73C28A93B0F8EAF16F361A8C /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				1D76B1FE1457C80EFABD617B /* RepulseCore.xcframework */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		87A641452BA765CB4432AE9B /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				24B677AADA4380D4CF2060D6 /* WorkoutActivity.swift */,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		C28B1E51DAD06FFC11B761C4 /* RepulseWidgets */ = {
+			isa = PBXGroup;
+			children = (
+				F61460AE1E5F271609114FBF /* Info.plist */,
+				FF5A45B86F253079FC3CAA67 /* RepulseWidgets.swift */,
+				9EB39BE2B63DFE184B25CFE6 /* WorkoutActionsStub.swift */,
+			);
+			path = RepulseWidgets;
+			sourceTree = "<group>";
+		};
+		C7C66410E34846AE1CE45D11 /* RepulseUITests */ = {
+			isa = PBXGroup;
+			children = (
+				30CD7AED3F054D3C8A6BFF8A /* WorkoutFlowTests.swift */,
+			);
+			path = RepulseUITests;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		0A76EB466C172F31B38402B1 /* Repulse */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 1B62BF27EE0A39BB86A47962 /* Build configuration list for PBXNativeTarget "Repulse" */;
+			buildPhases = (
+				490251E3588725E3668A00F8 /* Sources */,
+				06F1BD9B51BD437EC6960EA9 /* Resources */,
+				CA0EDDA24FB847EA4EDF45FD /* Frameworks */,
+				41C5EFEE38C23D2858E5F89B /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				059A7648AC9B6C9A6C0ED5DA /* PBXTargetDependency */,
+			);
+			name = Repulse;
+			packageProductDependencies = (
+			);
+			productName = Repulse;
+			productReference = D97349D5DF8EB6E46A81196E /* Repulse.app */;
+			productType = "com.apple.product-type.application";
+		};
+		2C75FE61A0D9EDBC95882741 /* RepulseWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C22B17F554EBD2F9D0C8B17D /* Build configuration list for PBXNativeTarget "RepulseWidgets" */;
+			buildPhases = (
+				A42CF909D36D351F6B192516 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = RepulseWidgets;
+			packageProductDependencies = (
+			);
+			productName = RepulseWidgets;
+			productReference = FBBECAF528E2753396968B34 /* RepulseWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		C268C0AAE4E8AFF4AC517C5B /* RepulseUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 423167A332DA7B129FA3E0E8 /* Build configuration list for PBXNativeTarget "RepulseUITests" */;
+			buildPhases = (
+				259B0AD50B257D89BC639A2D /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				C042CAE100EE03894EF609AF /* PBXTargetDependency */,
+			);
+			name = RepulseUITests;
+			packageProductDependencies = (
+			);
+			productName = RepulseUITests;
+			productReference = 1584834A1D5C2DA6187364DC /* RepulseUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		B0F9F00CDABB3100CE181076 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+					0A76EB466C172F31B38402B1 = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Automatic;
+					};
+					2C75FE61A0D9EDBC95882741 = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Automatic;
+					};
+					C268C0AAE4E8AFF4AC517C5B = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Automatic;
+						TestTargetID = 0A76EB466C172F31B38402B1;
+					};
+				};
+			};
+			buildConfigurationList = F2B7CBA7835E10AFB7628E48 /* Build configuration list for PBXProject "Repulse" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 4967515C76864D862B2009DF;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 5ACFEAF276B8CEDBA08434C8 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				0A76EB466C172F31B38402B1 /* Repulse */,
+				2C75FE61A0D9EDBC95882741 /* RepulseWidgets */,
+				C268C0AAE4E8AFF4AC517C5B /* RepulseUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		06F1BD9B51BD437EC6960EA9 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				6952CC8B127EB0F8818FE8EE /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		259B0AD50B257D89BC639A2D /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				29E941B628E52F9757123DD8 /* WorkoutFlowTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		490251E3588725E3668A00F8 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5279326333F8A81342B73F1F /* ChoicesView.swift in Sources */,
+				93C7C89032617BA23CB61E68 /* HistoryView.swift in Sources */,
+				2F13E744E66B922A90880F6E /* LiveWorkoutView.swift in Sources */,
+				7747E9736314E5D4181AC38C /* RepulseApp.swift in Sources */,
+				A2116696CDD8C6844D58F7CC /* Theme.swift in Sources */,
+				442A0BAA0133331B6326330D /* WorkoutActivity.swift in Sources */,
+				B480434116A250C2AB2EF696 /* WorkoutStore.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A42CF909D36D351F6B192516 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				36F852FE1619DD294E664BA5 /* RepulseWidgets.swift in Sources */,
+				BC66BF361C07041EFF38A1B1 /* WorkoutActionsStub.swift in Sources */,
+				BD8D8BE715295D1F5362F500 /* WorkoutActivity.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		059A7648AC9B6C9A6C0ED5DA /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 2C75FE61A0D9EDBC95882741 /* RepulseWidgets */;
+			targetProxy = 2937D061952CB545F22080C7 /* PBXContainerItemProxy */;
+		};
+		C042CAE100EE03894EF609AF /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 0A76EB466C172F31B38402B1 /* Repulse */;
+			targetProxy = AE3BB3A1CA3CA2B975CCE0C2 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		0BE0BE910EAB9E920CCBEDD5 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"\"../shared/build/XCFrameworks/debug\"",
+				);
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = REPULSE;
+				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UIStatusBarStyle = UIStatusBarStyleLightContent;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				OTHER_LDFLAGS = (
+					"-lc++",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.repulse.ios;
+				PRODUCT_NAME = REPULSE;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		1107256FA4F17558CD73D055 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.repulse.ios.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Repulse;
+			};
+			name = Release;
+		};
+		48DD8F6F1E46A6B1BBAA3B44 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = x86_64;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		4B67567EEFB7D00BC81975CD /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				INFOPLIST_FILE = RepulseWidgets/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.repulse.ios.widgets;
+				PRODUCT_NAME = RepulseWidgets;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		5FA19178337E3E8D22137BCB /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.repulse.ios.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Repulse;
+			};
+			name = Debug;
+		};
+		632C6CB631ADE6ABF1B42A1D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				INFOPLIST_FILE = RepulseWidgets/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.repulse.ios.widgets;
+				PRODUCT_NAME = RepulseWidgets;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		73929FF1D730FBC899807724 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = "";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = x86_64;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		A7B4AB19F71D6EDB585F651A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"\"../shared/build/XCFrameworks/debug\"",
+				);
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = REPULSE;
+				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UIStatusBarStyle = UIStatusBarStyleLightContent;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				OTHER_LDFLAGS = (
+					"-lc++",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.repulse.ios;
+				PRODUCT_NAME = REPULSE;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		1B62BF27EE0A39BB86A47962 /* Build configuration list for PBXNativeTarget "Repulse" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				0BE0BE910EAB9E920CCBEDD5 /* Debug */,
+				A7B4AB19F71D6EDB585F651A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		423167A332DA7B129FA3E0E8 /* Build configuration list for PBXNativeTarget "RepulseUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5FA19178337E3E8D22137BCB /* Debug */,
+				1107256FA4F17558CD73D055 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		C22B17F554EBD2F9D0C8B17D /* Build configuration list for PBXNativeTarget "RepulseWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4B67567EEFB7D00BC81975CD /* Debug */,
+				632C6CB631ADE6ABF1B42A1D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		F2B7CBA7835E10AFB7628E48 /* Build configuration list for PBXProject "Repulse" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				48DD8F6F1E46A6B1BBAA3B44 /* Debug */,
+				73929FF1D730FBC899807724 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = B0F9F00CDABB3100CE181076 /* Project object */;
+}

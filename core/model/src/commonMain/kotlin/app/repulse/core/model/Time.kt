@@ -21,3 +21,6 @@ expect fun randomId(): String
 
 /** Zero-padded to two digits: 7 → "07". */
 internal fun pad2(n: Long): String = if (n < 10) "0$n" else n.toString()
+
+/** The current moment. */
+expect fun instantNow(): Instant

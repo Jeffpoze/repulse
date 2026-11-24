@@ -12,3 +12,5 @@ actual fun instantOfEpochMs(ms: Long): Instant = kotlin.time.Instant.fromEpochMi
 
 @OptIn(kotlin.uuid.ExperimentalUuidApi::class)
 actual fun randomId(): String = kotlin.uuid.Uuid.random().toString()
+
+actual fun instantNow(): Instant = kotlin.time.Clock.System.now()
