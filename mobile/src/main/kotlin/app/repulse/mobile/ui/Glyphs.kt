@@ -15,7 +15,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /** REPULSE's own activity and tab glyphs, drawn as thick rounded strokes on a 24-unit grid. */
-enum class Glyph { WALK, RUN, CYCLE, PUSH_UP, WALL_PUSH_UP, MACHINE, CUSTOM, SUMMARY, WORKOUT, PROGRESS, PLAY, PAUSE, CLOSE, CHEVRON_UP, HEART, PLUS, BACK, MINUS, STAR, FLAME, BOLT, CALENDAR, TROPHY, CHECK }
+enum class Glyph { WALK, RUN, CYCLE, PUSH_UP, WALL_PUSH_UP, MACHINE, CUSTOM, SUMMARY, WORKOUT, PROGRESS, PLAY, PAUSE, CLOSE, CHEVRON_UP, HEART, PLUS, BACK, MINUS, STAR, FLAME, BOLT, CALENDAR, TROPHY, CHECK, SPARKLE }
 
 @Composable
 fun GlyphIcon(glyph: Glyph, color: Color, size: Dp = 24.dp, modifier: Modifier = Modifier) {
@@ -111,6 +111,19 @@ private fun DrawScope.draw(glyph: Glyph, color: Color) {
         Glyph.PLUS -> { line(12f to 5f, 12f to 19f); line(5f to 12f, 19f to 12f) }
         Glyph.MINUS -> line(5f to 12f, 19f to 12f)
         Glyph.CHECK -> line(5f to 12.5f, 10f to 17.5f, 19f to 7f)
+        Glyph.SPARKLE -> {
+            // A big four-point star with a small one: the usual "AI" mark.
+            fun star(cx: Float, cy: Float, r: Float) = Path().apply {
+                moveTo(cx * u, (cy - r) * u)
+                quadraticTo(cx * u, cy * u, (cx + r) * u, cy * u)
+                quadraticTo(cx * u, cy * u, cx * u, (cy + r) * u)
+                quadraticTo(cx * u, cy * u, (cx - r) * u, cy * u)
+                quadraticTo(cx * u, cy * u, cx * u, (cy - r) * u)
+                close()
+            }
+            drawPath(star(10.5f, 13f, 8f), color)
+            drawPath(star(18.5f, 5.5f, 3.5f), color)
+        }
         Glyph.STAR -> line(12f to 4f, 14.4f to 9.5f, 20f to 9.8f, 15.6f to 13.6f, 17f to 19.5f, 12f to 16.3f, 7f to 19.5f, 8.4f to 13.6f, 4f to 9.8f, 9.6f to 9.5f, 12f to 4f)
         Glyph.FLAME -> line(12f to 20f, 7.5f to 16f, 8f to 11f, 11f to 7.5f, 12f to 4f, 14f to 9f, 16.5f to 11f, 16.5f to 16f, 12f to 20f)
         Glyph.BOLT -> line(13.5f to 4f, 7f to 13f, 12f to 13f, 10.5f to 20f, 17f to 11f, 12f to 11f, 13.5f to 4f)

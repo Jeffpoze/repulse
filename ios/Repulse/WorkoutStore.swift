@@ -80,6 +80,8 @@ final class WorkoutStore: ObservableObject {
     let health = AppleHealth()
     let nutriJournal = NutriJournalManager()
     let aiCoach = AICoachManager()
+    /// The chat behind the floating AI button.
+    let aiChat = AIChatManager()
 
     struct PulsePoint: Identifiable {
         let date: Date

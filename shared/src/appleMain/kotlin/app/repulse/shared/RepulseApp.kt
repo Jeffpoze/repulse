@@ -43,6 +43,9 @@ import app.repulse.core.workout.clockText
 import app.repulse.core.workout.message
 import app.repulse.core.workout.personalBests
 import kotlinx.coroutines.runBlocking
+import platform.Foundation.NSDate
+import platform.Foundation.NSTimeZone
+import platform.Foundation.localTimeZone
 import kotlinx.serialization.encodeToString
 
 /** An exercise you can start from the Workout screen. */
@@ -488,6 +491,34 @@ class RepulseApp(storedJson: String?, private val persist: (String) -> Unit) {
     fun measuredCalories(sessionId: String): Double = sessions.measuredCalories[sessionId] ?: 0.0
 
     // History & Session Details --------------------------------------------------------------
+
+    /**
+     * Your training as the AI coach sees it (shared with Android, see core/ai), read fresh for each
+     * question. [health] holds extra lines such as today's steps; [screen] says what you're looking at.
+     */
+    fun aiSnapshot(goal: String, health: List<String>, screen: String?): app.repulse.core.ai.AiSnapshot {
+        val exercises = catalogMap()
+        val unit = weightUnitEnum()
+        val finished = sessions.current.values.filter { it.status == SessionStatus.FINISHED }
+        val workouts = finished.map { s ->
+            val meters = s.liveSets.sumOf { it.measurement.distance?.inMeters() ?: 0.0 }
+            val kcal = insightsEngine.caloriesForSession(s, meters)
+            app.repulse.core.ai.AiWorkout.from(s, exercises, unit, kcal?.active, kcal?.measured == true, sessions.heartRateFor(s.id.value).map { it.bpm }, meters)
+        }
+        val nowMs = app.repulse.core.model.instantNow().epochMs()
+        return app.repulse.core.ai.AiSnapshot(
+            nowMs = nowMs,
+            utcOffsetSec = NSTimeZone.localTimeZone.secondsFromGMTForDate(NSDate()).toInt(),
+            platform = "iPhone",
+            goal = goal,
+            unit = unit,
+            bodyWeightKg = effectiveWeightKg(),
+            workouts = workouts,
+            bests = personalBests(finished, exercises),
+            health = health,
+            screen = screen,
+        )
+    }
 
     fun history(): List<HistoryItem> = sessions.rows(sessions.current.values).mapNotNull { row ->
         val s = sessions.current[row.id] ?: return@mapNotNull null

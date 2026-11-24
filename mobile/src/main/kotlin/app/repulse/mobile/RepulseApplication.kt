@@ -167,6 +167,9 @@ class AppContainer(context: Context) {
     /** Optional: finished workouts to Health Connect (and from there Samsung Health, Google Fit). */
     internal val healthConnect = HealthConnectExport(appContext)
 
+    /** The AI coach behind the floating button (Gemini or ChatGPT with your own key). */
+    internal val ai by lazy { AiAssistant(appContext, this) }
+
     /** Sends [list] to Health Connect when it's turned on; returns how many were written. */
     suspend fun sendToHealthConnect(list: List<WorkoutSession>): Int {
         val weight = cardio.weight.value

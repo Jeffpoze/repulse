@@ -69,6 +69,7 @@ dependencies {
     implementation("androidx.camera:camera-view:1.5.3")
     implementation("androidx.camera:camera-mlkit-vision:1.5.3")
     implementation(project(":core:activity"))
+    implementation(project(":core:ai"))
     implementation(project(":core:lan-sync"))
     implementation(libs.androidx.core.ktx)
     // OpenStreetMap tiles for workout routes (no API key).

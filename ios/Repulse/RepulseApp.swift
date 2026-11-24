@@ -104,6 +104,10 @@ struct RootView: View {
                     .zIndex(10)
             }
 
+            // The AI coach: a floating button over every screen.
+            AIChatBubble(chat: store.aiChat, screenName: aiScreenName)
+                .zIndex(15)
+
             RestCountdownOverlay()
                 .zIndex(20)
 
@@ -131,6 +135,24 @@ struct RootView: View {
         .sensoryFeedback(.selection, trigger: tab)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: store.screen)
         .background(Palette.background.ignoresSafeArea())
+    }
+
+    /// What's on screen, in words the AI understands (same wording as Android).
+    private var aiScreenName: String {
+        switch store.screen {
+        case .workout: return "Live workout in progress"
+        case .pr3000: return "Bowflex PR3000 workouts"
+        case .equipment: return "Power Rod equipment"
+        case .routines: return "Routines"
+        case .catalog: return "Exercise catalog"
+        case .backup: return "Backup settings"
+        case .health: return "Apple Health settings"
+        case .nutrijournal: return "NutriJournal settings"
+        case .aiCoach: return "AI Coach screen"
+        case .history: return "Workout history"
+        case .session(let id): return "Details of one finished workout – workout id \(id)"
+        case nil: return tab == 2 ? "Summary tab" : tab == 1 ? "Progress tab" : "Workout tab (choosing a workout)"
+        }
     }
 
     @ViewBuilder
