@@ -267,8 +267,8 @@ private fun AiWindow(route: String, width: Dp, height: Dp, onClose: () -> Unit, 
                 TextButton(onClick = onClose) { Text("✕", style = MaterialTheme.typography.titleMedium) }
             }
             // Both connected? Switch between them right here.
-            if (settings.connected.size > 1 && !showSettings) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                AiProvider.entries.forEach { p -> FilterChip(selected = settings.provider == p, onClick = { ai.use(p) }, label = { Text(p.title) }) }
+            if (settings.connected.size > 1 && !showSettings) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                AiProvider.entries.filter { it in settings.connected }.forEach { p -> FilterChip(selected = settings.provider == p, onClick = { ai.use(p) }, label = { Text(p.title) }) }
             }
         }
         Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 14.dp)) {
@@ -400,12 +400,12 @@ private fun ColumnScope.AiSettingsPane(ai: AiAssistant, settings: AiAssistant.Se
     LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Text(
-                "Connect Gemini, ChatGPT or both with your own API keys. REPULSE sends your goal, body weight and workouts with each question, straight from this phone.",
+                "Connect Gemini, your ChatGPT Plus/Pro plan, the OpenAI API, or several. REPULSE sends your goal, body weight and workouts with each question, straight from this phone.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
             )
         }
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AiProvider.entries.forEach { p ->
                     FilterChip(
                         selected = provider == p, onClick = { provider = p; error = null; key = "" },
@@ -416,7 +416,11 @@ private fun ColumnScope.AiSettingsPane(ai: AiAssistant, settings: AiAssistant.Se
         }
         if (connected) item {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("${provider.title} is connected", fontWeight = FontWeight.Bold)
+                Text(
+                    if (provider.signIn) "Signed in to ChatGPT" + (ai.chatGptEmail()?.let { " as $it" } ?: "") else "${provider.title} is connected",
+                    fontWeight = FontWeight.Bold,
+                )
+                if (provider.signIn) Text("Uses your plan's limits (Plus has a 5-hour limit shared by all apps).", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (settings.provider != provider) Button(onClick = { ai.use(provider) }) { Text("Chat with ${provider.title}") }
                 Box {
                     OutlinedButton(onClick = { modelMenu = true }) {
@@ -426,7 +430,21 @@ private fun ColumnScope.AiSettingsPane(ai: AiAssistant, settings: AiAssistant.Se
                         ai.models(provider).forEach { m -> DropdownMenuItem(text = { Text(m) }, onClick = { modelMenu = false; ai.use(provider); ai.setModel(m) }) }
                     }
                 }
-                TextButton(onClick = { ai.disconnect(provider) }) { Text("Remove ${provider.title} key") }
+                TextButton(onClick = { ai.disconnect(provider) }) { Text(if (provider.signIn) "Sign out of ChatGPT" else "Remove ${provider.title} key") }
+            }
+        } else if (provider.signIn) item {
+            val signingIn by ai.signingIn.collectAsStateWithLifecycle()
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Use your ChatGPT Plus or Pro plan", style = MaterialTheme.typography.labelLarge)
+                Text(
+                    "Sign in with your ChatGPT account; no API key or extra billing. It counts against your plan's limits (Plus has a 5-hour limit shared by all apps) and can't see your ChatGPT chats.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                Button(
+                    onClick = { error = null; scope.launch { error = ai.signInWithChatGpt() } },
+                    enabled = !signingIn,
+                ) { Text(if (signingIn) "Finish signing in in your browser…" else "Sign in with ChatGPT") }
             }
         } else item {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
