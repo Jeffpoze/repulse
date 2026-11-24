@@ -17,7 +17,10 @@ kotlin {
         optIn.add("kotlin.time.ExperimentalTime")
     }
     sourceSets {
-        commonMain.dependencies { api(project(":core:workout")) }
+        commonMain.dependencies {
+            api(project(":core:workout"))
+            implementation(libs.kotlinx.serialization.json)
+        }
         commonTest.dependencies { implementation(kotlin("test")) }
         jvmTest.dependencies { implementation(libs.junit) }
     }
