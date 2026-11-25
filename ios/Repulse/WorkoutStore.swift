@@ -60,6 +60,8 @@ final class WorkoutStore: ObservableObject {
         case aiCoach
         case history
         case session(String)
+        case savedRoutes
+        case savedRoute(String)
     }
 
     struct PendingStart: Identifiable {
@@ -82,6 +84,7 @@ final class WorkoutStore: ObservableObject {
     let aiCoach = AICoachManager()
     /// The chat behind the floating AI button.
     let aiChat = AIChatManager()
+    let savedRoutes = SavedRouteLibrary()
 
     struct PulsePoint: Identifiable {
         let date: Date
@@ -124,6 +127,9 @@ final class WorkoutStore: ObservableObject {
         }
 
         activity = Activity<WorkoutActivityAttributes>.activities.first
+        outdoor.onFix = { [weak self] id, p in
+            self?.savedRoutes.onFix(sessionId: id, latitude: p.latitude, longitude: p.longitude, accuracyM: Double(p.accuracyM ?? 10))
+        }
         outdoor.onRouteUpdated = { [weak self] in
             self?.updateDashboard()
             self?.syncActivity()
@@ -245,6 +251,11 @@ final class WorkoutStore: ObservableObject {
             route.segments = pts.isEmpty ? [] : [pts]
             route.meters = snap.meters
             route.steps = snap.steps
+            // Follow the chosen route with the watch's GPS too. The watch thins its trail, so use
+            // only its newest fix, once.
+            if let p = pts.last, p.epochMs != mirroredWatchRoute.allPoints.last?.epochMs || prevId != snap.id {
+                savedRoutes.onFix(sessionId: snap.id, latitude: p.latitude, longitude: p.longitude, accuracyM: Double(p.accuracyM ?? 10))
+            }
             mirroredWatchRoute = route
         }
 
@@ -280,6 +291,7 @@ final class WorkoutStore: ObservableObject {
         if wasViewingMirrored { clearMirroredWatch() }
         let merged = app.mergeRemoteSessionJson(rawJson: json)
         guard merged else { return }
+        savedRoutes.workoutEnded()
         if let sessionId, let routeData,
            let route = try? JSONDecoder().decode(OutdoorTracking.Route.self, from: routeData) {
             outdoor.saveRoute(route, for: sessionId)
@@ -457,6 +469,7 @@ final class WorkoutStore: ObservableObject {
             : app.finish()
         report(error)
         guard error == nil else { return }
+        if isOutdoor { savedRoutes.workoutEnded() }
         guard let sessionId else { screen = nil; return }
         screen = .session(sessionId)
         celebrateSession(sessionId)

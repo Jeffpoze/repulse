@@ -102,16 +102,21 @@ struct WorkoutChoicesView: View {
                         OptionTile(label: "This phone", detail: "GPS", selected: !walkOnWatch) { walkOnWatch = false }
                         OptionTile(label: "On watch", detail: watch.reachable ? "connected" : (watch.watchAppInstalled ? "paired" : "not connected"), selected: walkOnWatch) { walkOnWatch = true }
                     }
+                    FollowRoutePicker(lib: store.savedRoutes, activity: "WALK")
                 }
 
                 // 5. Outdoor run
                 ActivityCard(glyph: .run, title: "Outdoor run", subtitle: "GPS distance and pace", playEnabled: idle, live: live("run")) {
                     store.startAfterCountdown("Outdoor run", .run) { store.startOutdoor("run") }
+                } content: {
+                    FollowRoutePicker(lib: store.savedRoutes, activity: "RUN")
                 }
 
                 // 6. Outdoor cycle
                 ActivityCard(glyph: .cycle, title: "Outdoor cycle", subtitle: "GPS distance and speed", playEnabled: idle, live: live("cycle")) {
                     store.startAfterCountdown("Outdoor cycle", .cycle) { store.startOutdoor("cycle") }
+                } content: {
+                    FollowRoutePicker(lib: store.savedRoutes, activity: "CYCLE")
                 }
 
                 // 7. Custom workout

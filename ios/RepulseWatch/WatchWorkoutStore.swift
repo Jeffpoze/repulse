@@ -38,6 +38,11 @@ final class WatchWorkoutStore: NSObject, ObservableObject, WCSessionDelegate {
     @Published var plannedReps: Int = 10
     @Published var flashMessage: String?
     @Published var showingPhoneControls = false
+    /// The saved route picked on iPhone to follow, and progress on it from the watch's own GPS.
+    @Published private(set) var followRoute: SavedRoute?
+    @Published private(set) var follow: FollowState?
+    private var follower: RouteFollower?
+    private var followTrackStart: Int64?
 
     let app: RepulseApp
     let health = WatchHealth()
@@ -77,6 +82,7 @@ final class WatchWorkoutStore: NSObject, ObservableObject, WCSessionDelegate {
         }
         health.onRoutePoint = { [weak self] in
             Task { @MainActor [weak self] in
+                self?.followTick()
                 self?.publishLiveToPhone(force: false)
             }
         }
@@ -89,6 +95,38 @@ final class WatchWorkoutStore: NSObject, ObservableObject, WCSessionDelegate {
         refresh()
         timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
+        }
+    }
+
+    // MARK: - Following a saved route
+
+    /// The phone sends the chosen route as JSON ("" = none).
+    private func setFollowRoute(_ json: String) {
+        let r = json.isEmpty ? nil : SavedRoutes.shared.fromJson(text: json).first
+        guard r?.id != followRoute?.id else { return }
+        followRoute = r
+        follower = nil
+        follow = nil
+    }
+
+    private func followTick() {
+        guard let route = followRoute, let p = health.route.allPoints.last else { return }
+        let start = health.route.allPoints.first?.epochMs
+        if follower == nil || start != followTrackStart {
+            follower = RouteFollower(route: route)
+            followTrackStart = start
+        }
+        guard let st = follower?.update(p: LatLon(latitude: p.latitude, longitude: p.longitude, altitudeM: nil), accuracyM: Double(p.accuracyM ?? 10)) else { return }
+        let wasFinished = follow?.finished == true
+        follow = st
+        let device = WKInterfaceDevice.current()
+        if st.justWentOff {
+            device.play(.failure)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { device.play(.failure) }
+        } else if st.justCameBack {
+            device.play(.success)
+        } else if st.finished && !wasFinished {
+            device.play(.notification)
         }
     }
 
@@ -515,6 +553,9 @@ final class WatchWorkoutStore: NSObject, ObservableObject, WCSessionDelegate {
         }
         if let unit = dict["weightUnit"] as? String {
             app.setWeightUnit(unit: unit)
+        }
+        if let json = dict["followRoute"] as? String {
+            setFollowRoute(json)
         }
 
         guard let id = dict["id"] as? String, !id.isEmpty, let title = dict["title"] as? String else {

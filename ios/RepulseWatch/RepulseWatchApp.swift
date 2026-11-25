@@ -1,6 +1,7 @@
 import Charts
 import HealthKit
 import RepulseCore
+import MapKit
 import SwiftUI
 import WatchKit
 
@@ -533,62 +534,74 @@ private struct EnergyTilePage: View {
 private struct RouteTilePage: View {
     @EnvironmentObject var store: WatchWorkoutStore
     let state: LiveState
+    @State private var camera: MapCameraPosition = .userLocation(fallback: .automatic)
 
     var body: some View {
         let route = store.health.route
-        let pts = route.allPoints
-        VStack(spacing: 4) {
-            if pts.count >= 2 {
-                Canvas { ctx, size in
-                    let lats = pts.map(\.latitude)
-                    let lons = pts.map(\.longitude)
-                    guard let minLat = lats.min(), let maxLat = lats.max(),
-                          let minLon = lons.min(), let maxLon = lons.max() else { return }
-                    let midLat = (minLat + maxLat) / 2
-                    let cosLat = max(0.2, cos(midLat * .pi / 180))
-                    let spanX = max(0.00015, (maxLon - minLon) * cosLat)
-                    let spanY = max(0.00015, maxLat - minLat)
-                    let pad: CGFloat = 10
-                    let scale = min((size.width - pad * 2) / spanX, (size.height - pad * 2) / spanY)
-                    let ox = (size.width - spanX * scale) / 2
-                    let oy = (size.height - spanY * scale) / 2
-                    func proj(_ p: WatchHealth.WatchPoint) -> CGPoint {
-                        CGPoint(x: ox + (p.longitude - minLon) * cosLat * scale, y: oy + (maxLat - p.latitude) * scale)
+        let planned = store.followRoute?.points.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) } ?? []
+        VStack(spacing: 3) {
+            ZStack(alignment: .top) {
+                Map(position: $camera) {
+                    if planned.count > 1 {
+                        MapPolyline(coordinates: planned)
+                            .stroke(.black.opacity(0.55), style: StrokeStyle(lineWidth: 7, lineCap: .round, lineJoin: .round))
+                        MapPolyline(coordinates: planned)
+                            .stroke(.white, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
                     }
-                    for seg in route.segments where seg.count >= 2 {
-                        var path = Path()
-                        path.move(to: proj(seg[0]))
-                        for pt in seg.dropFirst() { path.addLine(to: proj(pt)) }
-                        ctx.stroke(path, with: .color(WatchPalette.mint), style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+                    ForEach(Array(route.segments.enumerated()), id: \.offset) { _, seg in
+                        if seg.count > 1 {
+                            MapPolyline(coordinates: seg.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) })
+                                .stroke(WatchPalette.mint, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
+                        }
                     }
-                    if let first = pts.first {
-                        let p = proj(first)
-                        ctx.fill(Path(ellipseIn: CGRect(x: p.x - 4, y: p.y - 4, width: 8, height: 8)), with: .color(.white))
-                    }
-                    if let last = pts.last {
-                        let p = proj(last)
-                        ctx.fill(Path(ellipseIn: CGRect(x: p.x - 5, y: p.y - 5, width: 10, height: 10)), with: .color(WatchPalette.lime))
+                    if let last = route.allPoints.last {
+                        Annotation("", coordinate: CLLocationCoordinate2D(latitude: last.latitude, longitude: last.longitude)) {
+                            Circle().fill(.white).frame(width: 12, height: 12)
+                                .overlay(Circle().fill(WatchPalette.mint).frame(width: 8, height: 8))
+                        }
                     }
                 }
-                .frame(height: 110)
-            } else {
-                Spacer()
-                Text("Acquiring GPS trail…").font(.caption2).foregroundStyle(WatchPalette.muted)
-                Spacer()
+                .mapStyle(.standard(emphasis: .muted))
+                .mapControlVisibility(.hidden)
+                .clipShape(RoundedRectangle(cornerRadius: 14))
+                .onChange(of: route.allPoints.count) { _, _ in
+                    if let last = route.allPoints.last {
+                        camera = .region(MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: last.latitude, longitude: last.longitude), latitudinalMeters: 350, longitudinalMeters: 350))
+                    }
+                }
+                if let banner = followText {
+                    Text(banner.text)
+                        .font(.caption2.bold())
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .foregroundStyle(banner.off ? .black : .white)
+                        .padding(.horizontal, 8).padding(.vertical, 3)
+                        .background(banner.off ? WatchPalette.lime : .black.opacity(0.7), in: Capsule())
+                        .padding(.top, 4)
+                }
             }
+            .frame(maxHeight: .infinity)
             HStack(spacing: 8) {
                 Text(String(format: "%.2f km", route.meters / 1000)).font(.watchNumber(18)).foregroundStyle(.white)
                 if store.health.elevationGainM > 0 {
                     Text("↑\(store.health.elevationGainM)m").font(.caption2.bold()).foregroundStyle(WatchPalette.mint)
                 }
-            }
-            if let kcal = store.health.kcal {
-                Text("\(Int(kcal.rounded())) active cal").font(.caption2).foregroundStyle(WatchPalette.lime)
+                if let kcal = store.health.kcal {
+                    Text("\(Int(kcal.rounded())) cal").font(.caption2).foregroundStyle(WatchPalette.lime)
+                }
             }
         }
-        .padding(8)
+        .padding(4)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(WatchPalette.black)
+    }
+
+    private var followText: (text: String, off: Bool)? {
+        guard let r = store.followRoute else { return nil }
+        guard let st = store.follow else { return ("\(r.name) · go to start", false) }
+        if st.finished { return ("Route complete! 🎉", false) }
+        if st.offRoute { return (String(format: "Off route · %.0f m", st.distanceFromRouteM), true) }
+        return (String(format: "%.2f km to go · %d%%", st.remainingM / 1000, st.percent), false)
     }
 }
 

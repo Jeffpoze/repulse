@@ -401,11 +401,12 @@ struct ExerciseWheel: View {
 struct ScreenScaffold<Content: View>: View {
     @EnvironmentObject var store: WorkoutStore
     let title: String
+    var onBack: (() -> Void)? = nil
     @ViewBuilder var content: () -> Content
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                Button { store.screen = nil } label: { GlyphIcon(glyph: .back, color: Palette.text, size: 24).frame(width: 44, height: 44) }
+                Button { if let onBack { onBack() } else { store.screen = nil } } label: { GlyphIcon(glyph: .back, color: Palette.text, size: 24).frame(width: 44, height: 44) }
                     .accessibilityLabel("Back")
                 Text(title).font(.title2.bold()).foregroundStyle(Palette.text)
                 Spacer()
