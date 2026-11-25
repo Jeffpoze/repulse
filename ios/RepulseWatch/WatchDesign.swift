@@ -11,6 +11,95 @@ enum WatchPalette {
     static let muted = Color(red: 0xA3 / 255, green: 0xAB / 255, blue: 0xB2 / 255)
     static let coral = Color(red: 1, green: 0x77 / 255, blue: 0x7A / 255)
     static let text = Color(red: 0xF2 / 255, green: 0xF4 / 255, blue: 0xF5 / 255)
+    /// Apple Workout's elapsed-time yellow.
+    static let timer = Color(red: 1, green: 0xE0 / 255, blue: 0x0A / 255)
+    static let red = Color(red: 1, green: 0x45 / 255, blue: 0x3A / 255)
+    static let blue = Color(red: 0x4F / 255, green: 0xB8 / 255, blue: 1)
+}
+
+// MARK: - Workout-app style building blocks (watchOS 27 Workout look, REPULSE colors)
+
+/// A small frosted round button for the corners of a workout card.
+struct CornerButton: View {
+    let symbol: String
+    let label: String
+    var tint: Color = WatchPalette.text
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(tint)
+                .frame(width: 34, height: 34)
+                .background(.white.opacity(0.14), in: Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+}
+
+/// A tinted pill button with a label underneath (Workout's End / Pause / Segment controls).
+struct PillAction: View {
+    let symbol: String
+    let label: String
+    let tint: Color
+    var enabled = true
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 4) {
+                Image(systemName: symbol)
+                    .font(.system(size: 20, weight: .bold))
+                    .foregroundStyle(enabled ? tint : WatchPalette.muted)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background((enabled ? tint : WatchPalette.muted).opacity(0.24), in: Capsule())
+                Text(label).font(.system(size: 12, weight: .medium)).foregroundStyle(enabled ? WatchPalette.text : WatchPalette.muted).lineLimit(1)
+            }
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .accessibilityLabel(label)
+    }
+}
+
+/// A big number with a small two-line uppercase label beside it, like Workout's metrics.
+struct MetricRow: View {
+    let value: String
+    var label: String = ""
+    var color: Color = WatchPalette.text
+    var size: CGFloat = 30
+    var symbol: String? = nil
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 4) {
+            Text(value).font(.watchNumber(size)).foregroundStyle(color).lineLimit(1).minimumScaleFactor(0.6)
+            if let symbol {
+                Image(systemName: symbol).font(.system(size: size * 0.55, weight: .bold)).foregroundStyle(color)
+            }
+            if !label.isEmpty {
+                Text(label.uppercased())
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(color == WatchPalette.text ? WatchPalette.text : color)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The workout's icon in a small tinted circle (top-left of Workout's live views).
+struct WorkoutBadge: View {
+    let glyph: WatchGlyph
+    let color: Color
+    var body: some View {
+        WatchGlyphIcon(glyph: glyph, color: color, size: 20)
+            .frame(width: 34, height: 34)
+            .background(color.opacity(0.22), in: Circle())
+    }
 }
 
 extension Font {

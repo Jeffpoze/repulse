@@ -49,89 +49,115 @@ struct WatchRootView: View {
     }
 }
 
-// MARK: - Home Screen (Wear OS WearApp.kt HomeScreen parity)
+// MARK: - Home Screen (Apple Workout style: one full-screen card per workout)
+
+/// What a workout card shows and starts.
+struct WatchWorkoutChoice: Identifiable {
+    let glyph: WatchGlyph
+    let title: String
+    let subtitle: String
+    let kind: String
+    let glow: Color
+    var id: String { kind }
+
+    static let all: [WatchWorkoutChoice] = [
+        .init(glyph: .machine, title: "Bowflex PR3000", subtitle: "Full Body · 30s rest", kind: "Bowflex", glow: WatchPalette.mint),
+        .init(glyph: .pushUp, title: "Push-ups", subtitle: "3 × 10 · 30s rest", kind: "Push-ups", glow: WatchPalette.lime),
+        .init(glyph: .wallPushUp, title: "Wall push-ups", subtitle: "3 × 10 · 30s rest", kind: "Wall push-ups", glow: WatchPalette.lime),
+        .init(glyph: .walk, title: "Outdoor walk", subtitle: "GPS · pace · steps", kind: "Outdoor walk", glow: WatchPalette.mint),
+        .init(glyph: .run, title: "Outdoor run", subtitle: "GPS · pace · climb", kind: "Outdoor run", glow: WatchPalette.timer),
+        .init(glyph: .cycle, title: "Outdoor cycle", subtitle: "GPS · speed · climb", kind: "Outdoor cycle", glow: WatchPalette.blue),
+        .init(glyph: .custom, title: "Empty workout", subtitle: "Add any exercise", kind: "Empty workout", glow: WatchPalette.muted),
+    ]
+}
 
 struct WatchHomeView: View {
     @EnvironmentObject var store: WatchWorkoutStore
     @State private var showingHistory = false
 
-    private let choices: [(WatchGlyph, String, String, String)] = [
-        (.machine, "Bowflex PR3000", "Full Body · 30s rest", "Bowflex"),
-        (.pushUp, "Push-ups", "3 × 10 · 30s rest", "Push-ups"),
-        (.wallPushUp, "Wall push-ups", "3 × 10 · 30s rest", "Wall push-ups"),
-        (.walk, "Outdoor walk", "GPS · pace · steps", "Outdoor walk"),
-        (.run, "Outdoor run", "GPS · pace · climb", "Outdoor run"),
-        (.cycle, "Outdoor cycle", "GPS · speed · climb", "Outdoor cycle"),
-        (.custom, "Empty workout", "Add any exercise", "Empty workout"),
-    ]
-
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("REPULSE")
-                        .font(.system(size: 16, weight: .black))
-                        .kerning(1.5)
-                        .foregroundStyle(WatchPalette.mint)
-                        .padding(.horizontal, 4)
-
+            ScrollView(.vertical) {
+                LazyVStack(spacing: 0) {
                     if let phone = store.phoneWorkout {
-                        WatchActivityCard(
-                            glyph: .custom,
-                            title: phone.title,
-                            subtitle: phone.paused ? "On iPhone · paused" : "On iPhone · tap to control",
-                            highlighted: true
-                        ) {
-                            store.showingPhoneControls = true
+                        WorkoutCardPage(
+                            glyph: .custom, title: phone.title,
+                            subtitle: phone.paused ? "On iPhone · paused" : "On iPhone",
+                            glow: WatchPalette.mint, playSymbol: "iphone",
+                            onHistory: { showingHistory = true }
+                        ) { store.showingPhoneControls = true }
+                        .containerRelativeFrame(.vertical)
+                    }
+                    ForEach(WatchWorkoutChoice.all) { c in
+                        WorkoutCardPage(glyph: c.glyph, title: c.title, subtitle: c.subtitle, glow: c.glow, onHistory: { showingHistory = true }) {
+                            store.beginStart(kind: c.kind)
                         }
+                        .containerRelativeFrame(.vertical)
                     }
-
-                    ForEach(choices, id: \.3) { glyph, title, sub, kind in
-                        WatchActivityCard(glyph: glyph, title: title, subtitle: sub) {
-                            store.beginStart(kind: kind)
-                        }
-                    }
-
-                    Button { showingHistory = true } label: {
-                        HStack {
-                            Text("History").font(.system(size: 14, weight: .semibold)).foregroundStyle(WatchPalette.text)
-                            Spacer()
-                            Text("\(store.history.count)").font(.caption).foregroundStyle(WatchPalette.mint)
-                        }
-                        .padding(.horizontal, 14).frame(minHeight: 44)
-                        .background(WatchPalette.card, in: RoundedRectangle(cornerRadius: 22))
-                    }
-                    .buttonStyle(.plain)
-
-                    if !store.health.authorized {
-                        Button {
-                            Task { await store.health.authorize() }
-                        } label: {
-                            HStack {
-                                WatchGlyphIcon(glyph: .heart, color: WatchPalette.coral, size: 16)
-                                Text("Connect Apple Health").font(.system(size: 13, weight: .semibold)).foregroundStyle(WatchPalette.mint)
-                            }
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .background(WatchPalette.card, in: RoundedRectangle(cornerRadius: 22))
-                        }
-                        .buttonStyle(.plain)
-                    }
-
-                    if let status = store.health.status {
-                        Text(status).font(.caption2).foregroundStyle(WatchPalette.coral).padding(.horizontal, 4)
-                    }
-
-                    Text("Works standalone offline · syncs to iPhone")
-                        .font(.system(size: 10))
-                        .foregroundStyle(WatchPalette.muted)
-                        .padding(.horizontal, 4)
-                        .padding(.top, 2)
                 }
-                .padding(.horizontal, 4)
-                .padding(.bottom, 16)
+                .scrollTargetLayout()
             }
+            .scrollTargetBehavior(.paging)
+            .scrollIndicators(.visible)
+            .ignoresSafeArea()
             .background(WatchPalette.black)
             .sheet(isPresented: $showingHistory) { WatchHistoryView() }
+        }
+    }
+}
+
+/// One workout, full screen: a colored glow, the big icon and name, a lime play button and
+/// small frosted corner buttons (Apple Workout's start card, with REPULSE's own actions).
+private struct WorkoutCardPage: View {
+    @EnvironmentObject var store: WatchWorkoutStore
+    let glyph: WatchGlyph
+    let title: String
+    let subtitle: String
+    let glow: Color
+    var playSymbol = "play.fill"
+    let onHistory: () -> Void
+    let onPlay: () -> Void
+
+    var body: some View {
+        ZStack {
+            RadialGradient(colors: [glow.opacity(0.42), glow.opacity(0.10), .clear], center: .init(x: 0.5, y: 0.78), startRadius: 4, endRadius: 170)
+                .ignoresSafeArea()
+            VStack(spacing: 0) {
+                HStack {
+                    CornerButton(symbol: "clock.arrow.circlepath", label: "History", action: onHistory)
+                    Spacer()
+                    CornerButton(
+                        symbol: store.health.authorized ? "heart.fill" : "heart.slash",
+                        label: store.health.authorized ? "Apple Health connected" : "Connect Apple Health",
+                        tint: WatchPalette.coral
+                    ) {
+                        if !store.health.authorized { Task { await store.health.authorize() } }
+                    }
+                }
+                Spacer(minLength: 2)
+                WatchGlyphIcon(glyph: glyph, color: glow == WatchPalette.muted ? WatchPalette.text : glow, size: 40)
+                Text(title)
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundStyle(.white)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.75)
+                    .padding(.top, 4)
+                Text(subtitle).font(.system(size: 12)).foregroundStyle(WatchPalette.muted).lineLimit(1)
+                Spacer(minLength: 2)
+                Button(action: onPlay) {
+                    Image(systemName: playSymbol)
+                        .font(.system(size: 22, weight: .bold))
+                        .foregroundStyle(.black)
+                        .frame(width: 56, height: 56)
+                        .background(WatchPalette.lime, in: Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Start \(title)")
+            }
+            .padding(.horizontal, 12)
+            .padding(.top, 34)
+            .padding(.bottom, 16)
         }
     }
 }
@@ -162,35 +188,38 @@ struct StandaloneLivePager: View {
                     // Apple Watch Ultra 2 Always-On Display dimmed face
                     AlwaysOnWorkoutView(state: s)
                 } else {
+                    // Like Apple's Workout app: controls on the left, the workout in the middle
+                    // (Digital Crown scrolls its views), Now Playing on the right.
                     TabView(selection: $page) {
                         ControlsPage(
                             state: s,
                             onEnd: { confirmEnd = true },
-                            onExercises: { showingExercises = true }
+                            onExercises: { showingExercises = true },
+                            onRods: { showingRods = true }
                         )
                         .tag(0)
 
-                        MainLoggerPage(
-                            state: s,
-                            onOpenExercises: { showingExercises = true },
-                            onOpenRods: { showingRods = true },
-                            onLogged: { exId, name, reps, rods in
-                                feedbackTarget = FeedbackCtx(exerciseId: exId, name: name, reps: reps, rods: rods)
-                            }
-                        )
-                        .tag(1)
-
-                        Group {
+                        TabView {
+                            MainLoggerPage(
+                                state: s,
+                                onOpenExercises: { showingExercises = true },
+                                onOpenRods: { showingRods = true },
+                                onLogged: { exId, name, reps, rods in
+                                    feedbackTarget = FeedbackCtx(exerciseId: exId, name: name, reps: reps, rods: rods)
+                                }
+                            )
+                            HeartTilePage()
                             if s.isOutdoor {
                                 RouteTilePage(state: s)
                             } else {
                                 EnergyTilePage(state: s)
                             }
                         }
-                        .tag(2)
+                        .tabViewStyle(.verticalPage)
+                        .tag(1)
 
-                        HeartTilePage()
-                            .tag(3)
+                        NowPlayingView()
+                            .tag(2)
                     }
                     .tabViewStyle(.page)
                 }
@@ -240,35 +269,44 @@ private struct AlwaysOnWorkoutView: View {
     }
 }
 
-// MARK: Page 0 — Controls (2×2 RoundAction Grid)
+// MARK: Page 0 — Controls (Workout-style tinted pill grid)
 
 private struct ControlsPage: View {
     @EnvironmentObject var store: WatchWorkoutStore
     let state: LiveState
     let onEnd: () -> Void
     let onExercises: () -> Void
+    let onRods: () -> Void
 
     var body: some View {
-        VStack(spacing: 12) {
-            HStack(spacing: 16) {
-                WatchRoundAction(glyph: .close, label: "End", tint: WatchPalette.coral, fill: WatchPalette.coral.opacity(0.22), action: onEnd)
-                WatchRoundAction(
-                    glyph: state.paused ? .play : .pause,
-                    label: state.paused ? "Resume" : "Pause",
-                    tint: .black,
-                    fill: WatchPalette.lime
-                ) {
-                    state.paused ? store.resume() : store.pause()
+        ScrollView {
+            VStack(alignment: .trailing, spacing: 10) {
+                Text(state.title)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(WatchPalette.lime)
+                    .lineLimit(1)
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                    PillAction(symbol: "xmark", label: "End", tint: WatchPalette.red, action: onEnd)
+                    PillAction(symbol: state.paused ? "play.fill" : "pause.fill", label: state.paused ? "Resume" : "Pause", tint: WatchPalette.timer) {
+                        state.paused ? store.resume() : store.pause()
+                    }
+                    if !state.isOutdoor {
+                        PillAction(symbol: "forward.end.fill", label: "Next", tint: WatchPalette.lime) { store.nextExercise() }
+                        PillAction(symbol: "plus", label: "Exercises", tint: WatchPalette.text, action: onExercises)
+                    }
+                    if state.restLeftMs > 0 {
+                        PillAction(symbol: "forward.fill", label: "Skip rest", tint: WatchPalette.mint) { store.skipRest() }
+                    }
+                    if state.usesRods {
+                        PillAction(symbol: "dumbbell.fill", label: "Rods", tint: WatchPalette.mint, action: onRods)
+                    }
+                    PillAction(symbol: "drop.fill", label: "Lock", tint: WatchPalette.blue) {
+                        WKInterfaceDevice.current().enableWaterLock()
+                    }
                 }
             }
-            HStack(spacing: 16) {
-                WatchRoundAction(glyph: .next, label: "Next", tint: WatchPalette.mint) {
-                    store.nextExercise()
-                }
-                WatchRoundAction(glyph: .plus, label: "Exercises", tint: WatchPalette.text, action: onExercises)
-            }
+            .padding(.horizontal, 6)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(WatchPalette.black)
     }
 }
@@ -284,6 +322,8 @@ private struct MainLoggerPage: View {
 
     @State private var crownReps: Double = 10
     @FocusState private var crownFocused: Bool
+    /// The Digital Crown scrolls the workout views; tapping the rep count hands it to reps.
+    @State private var editingReps = false
 
     private let repCountExercises: Set<String> = [
         "ex.bw.push_up", "ex.bw.wall_push_up",
@@ -307,183 +347,190 @@ private struct MainLoggerPage: View {
         .background(WatchPalette.black)
         .onAppear {
             crownReps = Double(store.plannedReps)
-            crownFocused = true
         }
         .onChange(of: store.plannedReps) { _, val in
             if Int(crownReps.rounded()) != val { crownReps = Double(val) }
         }
     }
 
+    private var glyph: WatchGlyph {
+        switch state.cardKind {
+        case "walk": .walk
+        case "run": .run
+        case "cycle": .cycle
+        case "bowflex": .machine
+        case "Push-ups": .pushUp
+        case "Wall push-ups": .wallPushUp
+        default: .custom
+        }
+    }
+
+    private var timer: some View {
+        Text(state.clockText)
+            .font(.watchNumber(30))
+            .foregroundStyle(state.paused ? WatchPalette.muted : WatchPalette.timer)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+    }
+
+    private var heartRow: some View {
+        let bpm = store.health.bpm
+        return HStack(spacing: 4) {
+            MetricRow(value: bpm.map(String.init) ?? "--", color: WatchPalette.red, size: 22, symbol: "heart.fill")
+            if let bpm {
+                let zone = HeartRateZone.forBpm(bpm)
+                Text("ZONE \(zone.number)").font(.system(size: 10, weight: .bold)).foregroundStyle(zone.color)
+            }
+        }
+    }
+
     @ViewBuilder
     private func strengthBody(resting: Bool) -> some View {
-        VStack(spacing: 4) {
-            // Top bar: Heart Rate + Elapsed
-            HStack(spacing: 6) {
-                WatchGlyphIcon(glyph: .heart, color: store.health.bpm != nil ? WatchPalette.coral : WatchPalette.muted, size: 14)
-                Text(store.health.bpm.map(String.init) ?? "—").font(.watchNumber(15)).foregroundStyle(WatchPalette.text)
-                if !resting {
-                    Text("·").foregroundStyle(WatchPalette.muted)
-                    Text(state.clockText).font(.watchNumber(15)).foregroundStyle(state.paused ? WatchPalette.muted : WatchPalette.lime)
+        VStack(alignment: .leading, spacing: 2) {
+            WorkoutBadge(glyph: glyph, color: WatchPalette.lime)
+            timer
+
+            // Tappable exercise name and set dots
+            Button(action: onOpenExercises) {
+                HStack(spacing: 3) {
+                    Text(state.exerciseName).font(.system(size: 14, weight: .bold)).foregroundStyle(WatchPalette.mint).lineLimit(1)
+                    Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(WatchPalette.mint)
                 }
             }
-
-            // Tappable Exercise Name
-            Button(action: onOpenExercises) {
-                Text(state.exerciseName)
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(WatchPalette.mint)
-                    .lineLimit(1)
-            }
             .buttonStyle(.plain)
-
-            // Set Dots
             if state.setsTarget > 0 {
                 WatchSetDots(done: Int(state.setsDone), target: Int(state.setsTarget))
             } else if state.setCount > 0 {
-                Text("\(state.setCount) sets").font(.caption2).foregroundStyle(WatchPalette.muted)
+                Text("\(state.setCount) SETS").font(.system(size: 10, weight: .bold)).foregroundStyle(WatchPalette.muted)
             }
 
             if resting {
-                Spacer(minLength: 2)
-                Text(state.clockText).font(.watchNumber(34)).foregroundStyle(.white)
                 Button { store.skipRest() } label: {
-                    Text("REST \(state.restText)")
-                        .font(.watchNumber(18))
-                        .foregroundStyle(.black)
-                        .padding(.horizontal, 14).padding(.vertical, 5)
-                        .background(WatchPalette.lime, in: Capsule())
+                    MetricRow(value: state.restText, label: "Rest\ntap to skip", color: WatchPalette.lime, size: 34)
                 }
                 .buttonStyle(.plain)
-                Text("Tap rest to skip").font(.system(size: 10)).foregroundStyle(WatchPalette.muted)
-                Spacer(minLength: 2)
             } else if state.usesReps {
-                // Digital Crown rep display + CHECK log button
-                HStack(spacing: 12) {
-                    VStack(spacing: 0) {
-                        Text("\(store.plannedReps)")
-                            .font(.watchNumber(48))
-                            .foregroundStyle(.white)
-                            .focusable(true)
-                            .focused($crownFocused)
-                            .digitalCrownRotation(
-                                $crownReps,
-                                from: 1,
-                                through: 999,
-                                by: 1,
-                                sensitivity: .medium,
-                                isContinuous: false,
-                                isHapticFeedbackEnabled: true
-                            )
-                            .onChange(of: crownReps) { _, v in
-                                let rounded = max(1, min(999, Int(v.rounded())))
-                                if rounded != store.plannedReps {
-                                    store.plannedReps = rounded
-                                    store.app.setPlannedReps(reps: Int32(rounded))
-                                }
+                HStack(spacing: 8) {
+                    Text("\(store.plannedReps)")
+                        .font(.watchNumber(42))
+                        .foregroundStyle(editingReps ? .black : .white)
+                        .padding(.horizontal, editingReps ? 8 : 0)
+                        .background(editingReps ? WatchPalette.lime : .clear, in: RoundedRectangle(cornerRadius: 10))
+                        .focusable(editingReps)
+                        .focused($crownFocused)
+                        .digitalCrownRotation(
+                            $crownReps, from: 1, through: 999, by: 1,
+                            sensitivity: .medium, isContinuous: false, isHapticFeedbackEnabled: true
+                        )
+                        .onChange(of: crownReps) { _, v in
+                            let rounded = max(1, min(999, Int(v.rounded())))
+                            if rounded != store.plannedReps {
+                                store.plannedReps = rounded
+                                store.app.setPlannedReps(reps: Int32(rounded))
                             }
-                        Text("REPS · CROWN").font(.system(size: 9, weight: .bold)).foregroundStyle(WatchPalette.muted)
-                    }
-
+                        }
+                        .onTapGesture {
+                            editingReps.toggle()
+                            crownFocused = editingReps
+                        }
+                        .accessibilityLabel("\(store.plannedReps) reps")
+                        .accessibilityHint(editingReps ? "Turn the Digital Crown to change" : "Tap, then turn the Digital Crown to change")
+                    Text(editingReps ? "REPS\nCROWN" : "REPS\nTAP TO SET")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(editingReps ? WatchPalette.lime : WatchPalette.text)
+                    Spacer(minLength: 0)
                     Button {
+                        editingReps = false
+                        crownFocused = false
                         store.logCurrentSet(onLogged: onLogged)
                     } label: {
-                        WatchGlyphIcon(glyph: .check, color: .black, size: 22)
-                            .frame(width: 48, height: 48)
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 20, weight: .bold))
+                            .foregroundStyle(.black)
+                            .frame(width: 44, height: 44)
                             .background(WatchPalette.lime, in: Circle())
                     }
                     .buttonStyle(.plain)
                     .disabled(state.paused)
+                    .accessibilityLabel("Log set")
                 }
 
-                // PR3000 Power Rods button
-                if state.usesRods {
-                    let l = store.app.bowflex.sideTotal(side: "LEFT", rodIds: Array(store.selectedRods))
-                    let r = store.app.bowflex.sideTotal(side: "RIGHT", rodIds: Array(store.selectedRods))
-                    Button(action: onOpenRods) {
-                        Text(l + r > 0 ? "L \(l) · R \(r) lb ›" : "Set rods ›")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(WatchPalette.mint)
-                            .padding(.horizontal, 12).padding(.vertical, 5)
-                            .background(WatchPalette.cardHigh, in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                }
-
-                // Wrist Rep Auto-Counter on supported exercises
-                if repCountExercises.contains(state.currentExerciseId), store.motion.canCountReps, !state.paused {
-                    Button {
-                        if store.motion.counting {
-                            let c = store.motion.stopRepCounting()
-                            if c > 0 { store.plannedReps = c }
-                        } else {
-                            store.motion.startRepCounting()
+                HStack(spacing: 6) {
+                    // PR3000 Power Rods
+                    if state.usesRods {
+                        let l = store.app.bowflex.sideTotal(side: "LEFT", rodIds: Array(store.selectedRods))
+                        let r = store.app.bowflex.sideTotal(side: "RIGHT", rodIds: Array(store.selectedRods))
+                        Button(action: onOpenRods) {
+                            Text(l + r > 0 ? "L \(l) · R \(r) lb" : "Set rods")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(WatchPalette.mint)
+                                .padding(.horizontal, 10).padding(.vertical, 4)
+                                .background(WatchPalette.mint.opacity(0.18), in: Capsule())
                         }
-                    } label: {
-                        Text(store.motion.counting ? "Counting… \(store.motion.reps) · tap" : "Count reps (beta)")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(store.motion.counting ? .black : WatchPalette.mint)
-                            .padding(.horizontal, 10).padding(.vertical, 4)
-                            .background(store.motion.counting ? WatchPalette.mint : WatchPalette.card, in: Capsule())
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
+                    // Wrist rep auto-counter on supported exercises
+                    if repCountExercises.contains(state.currentExerciseId), store.motion.canCountReps, !state.paused {
+                        Button {
+                            if store.motion.counting {
+                                let c = store.motion.stopRepCounting()
+                                if c > 0 { store.plannedReps = c }
+                            } else {
+                                store.motion.startRepCounting()
+                            }
+                        } label: {
+                            Text(store.motion.counting ? "Counting \(store.motion.reps)" : "Count reps")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(store.motion.counting ? .black : WatchPalette.lime)
+                                .padding(.horizontal, 10).padding(.vertical, 4)
+                                .background(store.motion.counting ? WatchPalette.lime : WatchPalette.lime.opacity(0.18), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
             } else {
-                Text("Tap exercise to choose").font(.caption).foregroundStyle(WatchPalette.muted)
+                Text("Tap the exercise to choose").font(.system(size: 12)).foregroundStyle(WatchPalette.muted)
             }
+
+            heartRow
 
             if let flash = store.flashMessage {
                 Text(flash).font(.system(size: 11, weight: .bold)).foregroundStyle(WatchPalette.lime).lineLimit(1)
             }
         }
-        .padding(.horizontal, 6)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .padding(.horizontal, 8)
     }
 
     @ViewBuilder
     private var outdoorBody: some View {
         let meters = store.health.route.meters
         let elapsedSec = max(1, Int(state.elapsedMs / 1000))
-        let km = meters / 1000.0
-        VStack(spacing: 4) {
-            Text(state.clockText).font(.watchNumber(34)).foregroundStyle(state.paused ? WatchPalette.muted : WatchPalette.lime)
-            HStack(spacing: 12) {
-                VStack(spacing: 0) {
-                    Text(String(format: "%.2f", km)).font(.watchNumber(22)).foregroundStyle(.white)
-                    Text("KM").font(.system(size: 9, weight: .bold)).foregroundStyle(WatchPalette.muted)
-                }
-                VStack(spacing: 0) {
-                    if state.cardKind == "cycle" {
-                        let spd = meters > 0 ? String(format: "%.1f", meters * 3.6 / Double(elapsedSec)) : "—"
-                        Text(spd).font(.watchNumber(22)).foregroundStyle(.white)
-                        Text("KM/H").font(.system(size: 9, weight: .bold)).foregroundStyle(WatchPalette.muted)
-                    } else {
-                        let paceSec = meters > 20 ? Int(Double(elapsedSec) * 1000.0 / meters) : 0
-                        Text(paceSec > 0 ? String(format: "%d:%02d", paceSec / 60, paceSec % 60) : "—").font(.watchNumber(22)).foregroundStyle(.white)
-                        Text("/KM").font(.system(size: 9, weight: .bold)).foregroundStyle(WatchPalette.muted)
-                    }
-                }
+        VStack(alignment: .leading, spacing: 1) {
+            WorkoutBadge(glyph: glyph, color: WatchPalette.lime)
+            timer
+            MetricRow(value: String(format: "%.2f", meters / 1000), label: "KM", size: 28)
+            if state.cardKind == "cycle" {
+                MetricRow(value: meters > 0 ? String(format: "%.1f", meters * 3.6 / Double(elapsedSec)) : "--", label: "KM/H\nAVERAGE", size: 24)
+            } else {
+                let paceSec = meters > 20 ? Int(Double(elapsedSec) * 1000.0 / meters) : 0
+                MetricRow(value: paceSec > 0 ? String(format: "%d'%02d\"", paceSec / 60, paceSec % 60) : "--'--\"", label: "AVERAGE\nPACE", size: 24)
             }
-            HStack(spacing: 10) {
-                if let bpm = store.health.bpm {
-                    let zone = HeartRateZone.forBpm(bpm)
-                    HStack(spacing: 3) {
-                        WatchGlyphIcon(glyph: .heart, color: WatchPalette.coral, size: 13)
-                        Text("\(bpm)").font(.watchNumber(18)).foregroundStyle(.white)
-                        Text("Z\(zone.number)").font(.system(size: 10, weight: .bold)).foregroundStyle(zone.color)
-                    }
-                }
-                if let kcal = store.health.kcal {
-                    Text("\(Int(kcal.rounded())) cal").font(.system(size: 13, weight: .bold)).foregroundStyle(WatchPalette.lime)
-                }
+            heartRow
+            if let kcal = store.health.kcal {
+                MetricRow(value: "\(Int(kcal.rounded()))", label: "ACTIVE\nCAL", color: WatchPalette.coral, size: 22)
             }
             HStack(spacing: 10) {
                 if state.cardKind == "walk" && store.motion.steps > 0 {
-                    Text("\(store.motion.steps) steps").font(.caption2).foregroundStyle(WatchPalette.muted)
+                    Text("\(store.motion.steps) STEPS").font(.system(size: 10, weight: .bold)).foregroundStyle(WatchPalette.muted)
                 }
                 if store.health.elevationGainM > 0 {
-                    Text("↑ \(store.health.elevationGainM) m").font(.caption2).foregroundStyle(WatchPalette.mint)
+                    Text("↑ \(store.health.elevationGainM) M").font(.system(size: 10, weight: .bold)).foregroundStyle(WatchPalette.mint)
                 }
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .padding(.horizontal, 8)
     }
 }
 
@@ -500,31 +547,23 @@ private struct EnergyTilePage: View {
         let measured = d?.measured == true
         let frac = rate > 0 ? min(1.0, rate / 20.0) : 0
 
-        ZStack {
-            // 120° bottom arc gauge
-            Circle()
-                .trim(from: 0, to: 1.0 / 3.0)
-                .rotation(.degrees(30))
-                .stroke(WatchPalette.cardHigh, style: StrokeStyle(lineWidth: 8, lineCap: .round))
-                .padding(8)
-            Circle()
-                .trim(from: 0, to: (1.0 / 3.0) * frac)
-                .rotation(.degrees(30))
-                .stroke(WatchPalette.mint, style: StrokeStyle(lineWidth: 8, lineCap: .round))
-                .padding(8)
-
-            VStack(spacing: 4) {
-                Text("ENERGY").font(.system(size: 10, weight: .bold)).kerning(1.2).foregroundStyle(WatchPalette.muted)
-                Text(state.clockText).font(.watchNumber(36)).foregroundStyle(.white)
-                Text((measured ? "" : "~") + "\(activeCal) cal")
-                    .font(.watchNumber(26))
-                    .foregroundStyle(WatchPalette.lime)
-                Text(rate >= 0 ? String(format: "%.1f cal/min", rate) : "cal/min after 1m")
-                    .font(.caption2)
-                    .foregroundStyle(WatchPalette.mint)
+        VStack(alignment: .leading, spacing: 4) {
+            Text(state.clockText).font(.watchNumber(26)).foregroundStyle(state.paused ? WatchPalette.muted : WatchPalette.timer)
+            MetricRow(value: (measured ? "" : "~") + "\(activeCal)", label: "ACTIVE\nCAL", color: WatchPalette.coral, size: 36)
+            MetricRow(value: rate >= 0 ? String(format: "%.1f", rate) : "--", label: "CAL\nPER MIN", color: WatchPalette.lime, size: 26)
+            GeometryReader { g in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(WatchPalette.lime.opacity(0.18))
+                    Capsule().fill(WatchPalette.lime).frame(width: max(6, g.size.width * frac))
+                }
             }
+            .frame(height: 6)
+            Text(rate >= 0 ? "BURN RATE · 0–20 CAL/MIN" : "BURN RATE AFTER A MINUTE")
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(WatchPalette.muted)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.horizontal, 8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .background(WatchPalette.black)
     }
 }
@@ -615,44 +654,36 @@ private struct HeartTilePage: View {
         let lo = history.map(\.bpm).min()
         let hi = history.map(\.bpm).max()
 
-        VStack(spacing: 4) {
-            HStack(spacing: 5) {
-                WatchGlyphIcon(glyph: .heart, color: WatchPalette.coral, size: 18)
-                Text(store.health.bpm.map(String.init) ?? "—").font(.watchNumber(44)).foregroundStyle(.white)
-                Text("BPM").font(.system(size: 10, weight: .bold)).foregroundStyle(WatchPalette.muted)
+        VStack(alignment: .leading, spacing: 2) {
+            if let live = store.live {
+                Text(live.clockText).font(.watchNumber(26)).foregroundStyle(live.paused ? WatchPalette.muted : WatchPalette.timer)
             }
-
+            MetricRow(value: store.health.bpm.map(String.init) ?? "--", label: "BPM", color: WatchPalette.red, size: 40, symbol: "heart.fill")
             if let bpm = store.health.bpm {
                 let zone = HeartRateZone.forBpm(bpm)
-                Text(zone.label)
-                    .font(.system(size: 11, weight: .bold))
+                Text(zone.label.uppercased())
+                    .font(.system(size: 10, weight: .bold))
                     .foregroundStyle(.black)
-                    .padding(.horizontal, 10).padding(.vertical, 3)
+                    .padding(.horizontal, 8).padding(.vertical, 2)
                     .background(zone.color, in: Capsule())
             }
-
             if history.count >= 2 {
                 Chart(history) { pt in
                     LineMark(x: .value("Time", pt.date), y: .value("BPM", pt.bpm))
-                        .foregroundStyle(WatchPalette.coral)
+                        .foregroundStyle(WatchPalette.red)
                         .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
                 }
                 .chartXAxis(.hidden)
                 .chartYAxis(.hidden)
                 .chartYScale(domain: .automatic(includesZero: false))
-                .frame(height: 60)
-            } else {
-                Spacer().frame(height: 50)
+                .frame(height: 54)
             }
-
-            if let lo, let hi {
-                Text("LAST 3 MIN · \(lo)–\(hi)").font(.system(size: 10, weight: .semibold)).foregroundStyle(WatchPalette.muted)
-            } else {
-                Text("Measuring heart rate…").font(.system(size: 10)).foregroundStyle(WatchPalette.muted)
-            }
+            Text(lo != nil && hi != nil ? "LAST 3 MIN · \(lo!)–\(hi!)" : "MEASURING HEART RATE…")
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(WatchPalette.muted)
         }
         .padding(.horizontal, 8)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .background(WatchPalette.black)
     }
 }
