@@ -31,6 +31,13 @@ final class WatchHealth: NSObject, ObservableObject {
 
     @Published private(set) var bpm: Int?
     @Published private(set) var kcal: Double?
+    /// Resting energy burned during the workout; active + resting = total calories.
+    @Published private(set) var basalKcal: Double?
+    /// Active + resting calories, like Workout's TOTAL CALORIES.
+    var totalKcal: Double? { kcal.map { $0 + (basalKcal ?? 0) } }
+    /// Every heart-rate reading of this workout, for the summary's average.
+    private(set) var bpmReadings: [Int] = []
+    var averageBpm: Int? { bpmReadings.isEmpty ? nil : bpmReadings.reduce(0, +) / bpmReadings.count }
     @Published private(set) var hrHistory: [HrSample] = []
     @Published private(set) var route = WatchRoute()
     @Published private(set) var elevationGainM: Int = 0
@@ -44,6 +51,7 @@ final class WatchHealth: NSObject, ObservableObject {
     private let store = HKHealthStore()
     private let heartRateType = HKQuantityType(.heartRate)
     private let activeEnergyType = HKQuantityType(.activeEnergyBurned)
+    private let basalEnergyType = HKQuantityType(.basalEnergyBurned)
     private let walkDistanceType = HKQuantityType(.distanceWalkingRunning)
     private let cycleDistanceType = HKQuantityType(.distanceCycling)
     private let workoutType = HKObjectType.workoutType()
@@ -86,8 +94,8 @@ final class WatchHealth: NSObject, ObservableObject {
         }
         do {
             try await store.requestAuthorization(
-                toShare: [workoutType, activeEnergyType, walkDistanceType, cycleDistanceType, routeType],
-                read: [heartRateType, activeEnergyType, walkDistanceType, cycleDistanceType, workoutType, routeType]
+                toShare: [workoutType, activeEnergyType, basalEnergyType, walkDistanceType, cycleDistanceType, routeType],
+                read: [heartRateType, activeEnergyType, basalEnergyType, walkDistanceType, cycleDistanceType, workoutType, routeType]
             )
             checkAuthorization()
             status = authorized ? nil : "Allow workout sharing in Health"
@@ -98,6 +106,10 @@ final class WatchHealth: NSObject, ObservableObject {
 
     func start(id: String, kind: String, mirrorToPhone: Bool = false) async {
         if activeId == id { return }
+        // Resting energy (for total calories) was added later: ask once if it was never asked.
+        if HKHealthStore.isHealthDataAvailable(), store.authorizationStatus(for: basalEnergyType) == .notDetermined {
+            await authorize()
+        }
         await finish(save: false)
         checkAuthorization()
         if !authorized { await authorize() }
@@ -108,6 +120,8 @@ final class WatchHealth: NSObject, ObservableObject {
         paused = false
         bpm = nil
         kcal = nil
+        basalKcal = nil
+        bpmReadings = []
         hrHistory = []
         route = WatchRoute()
         elevationGainM = 0
@@ -292,7 +306,14 @@ extension WatchHealth: HKWorkoutSessionDelegate, HKLiveWorkoutBuilderDelegate {
                 self.bpm = intBpm
                 let now = Date.now
                 self.hrHistory = self.hrHistory.filter { now.timeIntervalSince($0.date) <= 180 } + [HrSample(date: now, bpm: intBpm)]
+                self.bpmReadings.append(intBpm)
                 changed = true
+            }
+            if collectedTypes.contains(self.basalEnergyType),
+               let stats = workoutBuilder.statistics(for: self.basalEnergyType),
+               let sum = stats.sumQuantity()?.doubleValue(for: .kilocalorie()),
+               sum.isFinite, sum >= 0 {
+                self.basalKcal = max(self.basalKcal ?? 0, sum)
             }
             if collectedTypes.contains(self.activeEnergyType),
                let stats = workoutBuilder.statistics(for: self.activeEnergyType),
