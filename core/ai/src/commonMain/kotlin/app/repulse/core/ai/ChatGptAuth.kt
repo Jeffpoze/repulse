@@ -99,8 +99,8 @@ object ChatGptAuth {
 
     /** The page the browser shows after signing in. [returnLink] can take you back to the app. */
     fun callbackPage(ok: Boolean, returnLink: String?): String {
-        val title = if (ok) "Signed in to ChatGPT" else "Sign-in didn't finish"
-        val body = if (ok) "Go back to REPULSE: your AI coach now uses your ChatGPT plan." else "Go back to REPULSE and try again."
+        val title = if (ok) "Almost done" else "Sign-in didn't finish"
+        val body = if (ok) "Go back to REPULSE to finish connecting your ChatGPT plan." else "Go back to REPULSE and try again."
         val button = returnLink?.let { "<p><a href=\"$it\" style=\"display:inline-block;padding:14px 22px;border-radius:24px;background:#55E6B1;color:#032A1C;text-decoration:none;font-weight:600\">Open REPULSE</a></p>" } ?: ""
         return "<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">" +
             "<title>$title</title><body style=\"font:17px system-ui;max-width:32rem;margin:18vh auto;padding:24px;background:#000;color:#F2F4F5\">" +
