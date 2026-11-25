@@ -101,11 +101,11 @@ struct PillAction: View {
         Button(action: action) {
             VStack(spacing: 4) {
                 Image(systemName: symbol)
-                    .font(.system(size: 24, weight: .semibold))
+                    .font(.system(size: 21, weight: .semibold))
                     .foregroundStyle(enabled ? tint : WatchPalette.muted)
-                    .frame(maxWidth: .infinity, minHeight: 52)
+                    .frame(width: 76, height: 42)
                     .background((enabled ? tint : WatchPalette.muted).opacity(enabled ? 0.26 : 0.16), in: Capsule())
-                Text(label).font(.system(size: 14, weight: .medium)).foregroundStyle(enabled ? WatchPalette.text : WatchPalette.muted).lineLimit(1)
+                Text(label).font(.system(size: 13, weight: .medium)).foregroundStyle(enabled ? WatchPalette.text : WatchPalette.muted).lineLimit(1)
             }
         }
         .buttonStyle(.plain)
@@ -131,7 +131,7 @@ struct MetricRow: View {
             if !label.isEmpty {
                 Text(label.uppercased())
                     .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(color == WatchPalette.text ? WatchPalette.text : color)
+                    .foregroundStyle(WatchPalette.text)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -161,7 +161,7 @@ struct WorkoutBadge: View {
     /// Seconds per movement: a walking stride, a running stride, a push-up, a pedal turn…
     static func period(_ g: WatchGlyph) -> Double {
         switch g {
-        case .walk: 1.0
+        case .walk: 1.1
         case .run: 0.6
         case .cycle: 0.8
         case .pushUp, .wallPushUp: 1.6
@@ -199,17 +199,35 @@ struct WatchGlyphIcon: View {
             func head(_ x: CGFloat, _ y: CGFloat, _ r: CGFloat = 2.2) {
                 ctx.fill(Path(ellipseIn: CGRect(x: (x - r) * u, y: (y - r) * u, width: 2 * r * u, height: 2 * r * u)), with: .color(color))
             }
+            /// A short line behind the figure that slides back and fades into a dot each step.
+            func streak(hipY: CGFloat, offset: Double = 0) {
+                let p = CGFloat((phase * 2 + offset).truncatingRemainder(dividingBy: 1))
+                let x = 8.5 - 5 * p, len = 3.5 * (1 - p)
+                var path = Path(); path.move(to: CGPoint(x: (x - len) * u, y: hipY * u)); path.addLine(to: CGPoint(x: x * u, y: hipY * u))
+                ctx.stroke(path, with: .color(color.opacity(Double(1 - p))), style: StrokeStyle(lineWidth: 1.8 * u, lineCap: .round))
+            }
             // swing: -1…1 back and forth; dip: 0 (up) … 1 (down) … 0.
             let swing = CGFloat(sin(phase * 2 * .pi))
             let dip = CGFloat((1 - cos(phase * 2 * .pi)) / 2)
             switch glyph {
             case .walk:
-                let bob = 0.5 * abs(swing)
-                head(13, 4.5 - bob); line(12.5, 8.5 - bob, 11, 14 - bob)
-                line(12, 10 - bob, 12 + 3.5 * swing, 12.5 - bob); line(12, 10 - bob, 12 - 3.5 * swing, 12.5 - bob)
-                line(11, 14 - bob, 11 + 3 * swing, 19.5); line(11, 14 - bob, 11 - 3 * swing, 19.5)
+                // Like Workout's walker: legs scissor from together to a full stride (twice per
+                // cycle), arms swing opposite, a slight bob, and a motion streak behind the hips.
+                let step = CGFloat(abs(sin(phase * 2 * .pi)))
+                let bob = 0.6 * step
+                let bold = StrokeStyle(lineWidth: 3 * u, lineCap: .round, lineJoin: .round)
+                func thick(_ x1: CGFloat, _ y1: CGFloat, _ x2: CGFloat, _ y2: CGFloat) {
+                    var p = Path(); p.move(to: CGPoint(x: x1 * u, y: y1 * u)); p.addLine(to: CGPoint(x: x2 * u, y: y2 * u))
+                    ctx.stroke(p, with: .color(color), style: bold)
+                }
+                head(13.5, 4.3 - bob, 2.4)
+                thick(13, 8.5 - bob, 12, 13.8 - bob)
+                thick(12.8, 10 - bob, 12.8 + 3.2 * swing, 13 - bob); thick(12.8, 10 - bob, 12.8 - 3.2 * swing, 13 - bob)
+                thick(12, 13.8 - bob, 12 + 3.6 * swing, 20); thick(12, 13.8 - bob, 12 - 3.6 * swing, 20)
+                if phase != 0 { streak(hipY: 13 - bob) }
             case .run:
                 let bob = 0.8 * abs(swing)
+                if phase != 0 { streak(hipY: 12.5 - bob); streak(hipY: 9.5 - bob, offset: 0.5) }
                 head(15, 4.5 - bob); line(13.5, 8.5 - bob, 10.5, 13.5 - bob)
                 line(13, 10 - bob, 13 + 4 * swing, 11.5 - bob); line(13, 10 - bob, 13 - 4 * swing, 9.5 - bob)
                 let kneeA = CGPoint(x: 10.5 + 4.5 * swing, y: 16.5), kneeB = CGPoint(x: 10.5 - 4.5 * swing, y: 16.5)

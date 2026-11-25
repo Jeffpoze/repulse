@@ -286,12 +286,13 @@ private struct ControlsPage: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .trailing, spacing: 10) {
+            VStack(alignment: .center, spacing: 8) {
                 Text(shortTitle(state.title))
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(WatchPalette.lime)
                     .lineLimit(1)
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                LazyVGrid(columns: [GridItem(.fixed(76), spacing: 10), GridItem(.fixed(76), spacing: 10)], spacing: 8) {
                     PillAction(symbol: "xmark", label: "End", tint: WatchPalette.red, action: onEnd)
                     PillAction(symbol: state.paused ? "play.fill" : "pause.fill", label: state.paused ? "Resume" : "Pause", tint: WatchPalette.timer) {
                         state.paused ? store.resume() : store.pause()
@@ -378,8 +379,8 @@ private struct MainLoggerPage: View {
     private var heartRow: some View {
         let bpm = store.health.bpm
         return HStack(spacing: 4) {
-            Text(bpm.map(String.init) ?? "--").font(.watchNumber(22)).foregroundStyle(WatchPalette.red)
-            BeatingHeart(bpm: bpm, size: 14)
+            Text(bpm.map(String.init) ?? "--").font(.watchNumber(26)).foregroundStyle(WatchPalette.text)
+            BeatingHeart(bpm: bpm, size: 16)
             if let bpm {
                 let zone = HeartRateZone.forBpm(bpm)
                 Text("ZONE \(zone.number)").font(.system(size: 10, weight: .bold)).foregroundStyle(zone.color)
@@ -505,7 +506,9 @@ private struct MainLoggerPage: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .padding(.horizontal, 8)
+        .padding(.horizontal, 10)
+        .padding(.top, 4)
+        .ignoresSafeArea(edges: .top)
     }
 
     @ViewBuilder
@@ -539,7 +542,9 @@ private struct MainLoggerPage: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .padding(.horizontal, 8)
+        .padding(.horizontal, 10)
+        .padding(.top, 4)
+        .ignoresSafeArea(edges: .top)
     }
 }
 
