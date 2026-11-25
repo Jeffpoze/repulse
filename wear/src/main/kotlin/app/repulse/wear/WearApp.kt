@@ -20,6 +20,15 @@ import app.repulse.core.model.HeartRateSummary
 import app.repulse.core.model.SessionId
 import java.time.Instant
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -207,6 +216,7 @@ internal fun ticker(periodMs: Long): Long {
     return t
 }
 
+@OptIn(androidx.wear.compose.foundation.ExperimentalWearFoundationApi::class)
 @Composable
 private fun HomeScreen(onWorkout: () -> Unit, onHistory: () -> Unit, onSync: () -> Unit, onEnablePhoneHeartRate: () -> Unit, onStart: (WatchStart) -> Unit, onPhone: () -> Unit) {
     val phoneLive by LocalWear.current.sync.phoneLive.collectAsStateWithLifecycle()
@@ -222,41 +232,99 @@ private fun HomeScreen(onWorkout: () -> Unit, onHistory: () -> Unit, onSync: () 
     val enabled by prompts.enabled.collectAsStateWithLifecycle()
     val promptStatus by prompts.status.collectAsStateWithLifecycle()
     val detectPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { prompts.enable() }
-    Screen {
-        item { Text("Workout", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = WearPalette.Mint) }
-        val s = active
-        if (s == null && phoneSession != null && !hasHeartRatePermission(watchContext)) {
-            item { Chip(onClick = onEnablePhoneHeartRate, modifier = Modifier.fillMaxWidth(), label = { Text("Enable phone heart rate") }) }
-        }
+    // Like Apple's Workout app: one full-screen card per workout; the bezel snaps between them.
+    val s = active
+    val cards = buildList<@Composable () -> Unit> {
         if (s != null) {
-            item { WatchActivityCard(glyphForTitle(s.title), s.title, "Resume workout", onWorkout, highlight = true) }
+            add { WorkoutCard(glyphForTitle(s.title), s.title, "Resume workout", onHistory, onSync, play = onWorkout) }
         } else {
-            phoneLive?.let { p ->
-                item { WatchActivityCard(glyphForTitle(p.title), p.title, if (p.paused) "On phone · paused" else "On phone · tap to control", onPhone, highlight = true) }
-            }
-            for (kind in WatchStart.entries) {
-                item { WatchActivityCard(kind.glyph, kind.title, kind.subtitle, { onStart(kind) }) }
-            }
+            phoneLive?.let { p -> add { WorkoutCard(glyphForTitle(p.title), p.title, if (p.paused) "On phone · paused" else "On phone", onHistory, onSync, play = onPhone) } }
+            for (kind in WatchStart.entries) add { WorkoutCard(kind.glyph, kind.title, kind.subtitle, onHistory, onSync, play = { onStart(kind) }) }
         }
-        item { WatchRow("History", "Past workouts", onHistory) }
-        item {
-            WatchRow(
-                "Walk reminders", if (enabled) "On · tap to turn off" else "Off · tap to turn on",
-                { if (enabled) prompts.disable() else detectPermission.launch(WalkPrompts.permissions()) },
-                accent = enabled,
-            )
-        }
-        promptStatus?.let { item { Text(it, textAlign = TextAlign.Center) } }
-        syncChip(syncStatus, onSync)
-        bodyWeight?.let { kg ->
-            item {
-                Text(
-                    "Body weight ${formatWeight(kg, units.weightUnit)} · " + if (c.cardio.hasManualWeight()) "set on watch" else "from NutriJournal",
-                    style = MaterialTheme.typography.caption2, textAlign = TextAlign.Center,
+        add {
+            // Everything else that used to sit under the list.
+            Column(Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 30.dp), verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (s == null && phoneSession != null && !hasHeartRatePermission(watchContext)) {
+                    WatchRow("Enable phone heart rate", null, onEnablePhoneHeartRate, accent = true)
+                }
+                WatchRow("History", "Past workouts", onHistory)
+                WatchRow(
+                    "Walk reminders", if (enabled) "On · tap to turn off" else "Off · tap to turn on",
+                    { if (enabled) prompts.disable() else detectPermission.launch(WalkPrompts.permissions()) },
+                    accent = enabled,
                 )
+                promptStatus?.let { Text(it, textAlign = TextAlign.Center, fontSize = 11.sp) }
+                WatchRow("Phone sync", syncLabel(syncStatus), onSync, accent = syncStatus is app.repulse.core.lansync.SyncStatus.Paired && (syncStatus as app.repulse.core.lansync.SyncStatus.Paired).connected)
+                bodyWeight?.let { kg ->
+                    Text(
+                        "Body weight ${formatWeight(kg, units.weightUnit)} · " + if (c.cardio.hasManualWeight()) "set on watch" else "from NutriJournal",
+                        style = MaterialTheme.typography.caption3, textAlign = TextAlign.Center,
+                    )
+                }
             }
         }
-        item { Text("Works offline. Syncs with your phone on home Wi-Fi.", style = MaterialTheme.typography.caption3, textAlign = TextAlign.Center) }
+    }
+    val pager = androidx.compose.foundation.pager.rememberPagerState { cards.size }
+    // Takes the bezel back whenever this screen is showing again (after History, Sync…).
+    val focus = androidx.wear.compose.foundation.rememberActiveFocusRequester()
+    var rotary by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        androidx.compose.foundation.pager.VerticalPager(
+            pager,
+            Modifier.fillMaxSize()
+                .onRotaryScrollEvent { ev ->
+                    rotary += ev.verticalScrollPixels
+                    if (kotlin.math.abs(rotary) > 60f) {
+                        val target = (pager.currentPage + if (rotary > 0) 1 else -1).coerceIn(0, cards.size - 1)
+                        rotary = 0f
+                        scope.launch { pager.animateScrollToPage(target) }
+                    }
+                    true
+                }
+                .focusRequester(focus).focusable(),
+        ) { page ->
+            val offset = (pager.currentPage - page) + pager.currentPageOffsetFraction
+            Box(Modifier.fillMaxSize().graphicsLayer {
+                val k = 1f - 0.18f * kotlin.math.abs(offset).coerceAtMost(1f)
+                scaleX = k; scaleY = k; alpha = 1f - 0.6f * kotlin.math.abs(offset).coerceAtMost(1f)
+            }) { cards[page]() }
+        }
+        TimeText()
+    }
+}
+
+private fun syncLabel(status: app.repulse.core.lansync.SyncStatus): String = when (status) {
+    is app.repulse.core.lansync.SyncStatus.Paired -> (if (status.connected) "Connected · " else "") + syncAgo(status.lastSyncMs)
+    app.repulse.core.lansync.SyncStatus.NotPaired -> "Pair with your phone"
+    is app.repulse.core.lansync.SyncStatus.Failed -> "Tap to retry"
+    else -> "Pairing…"
+}
+
+/** One workout, full screen: lime glow, the icon and name, a lime play button, History and Sync above. */
+@Composable
+private fun WorkoutCard(glyph: Glyph, title: String, subtitle: String, onHistory: () -> Unit, onSync: () -> Unit, play: () -> Unit) {
+    Box(
+        Modifier.fillMaxSize().background(
+            androidx.compose.ui.graphics.Brush.radialGradient(
+                listOf(WearPalette.Lime.copy(alpha = .38f), WearPalette.Lime.copy(alpha = .08f), Color.Transparent),
+                center = androidx.compose.ui.geometry.Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY).let { androidx.compose.ui.geometry.Offset.Unspecified },
+                radius = 520f,
+            ),
+        ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(horizontalArrangement = Arrangement.spacedBy(44.dp)) {
+                SmallRoundButton(Glyph.PROGRESS, "History", onClick = onHistory)
+                SmallRoundButton(Glyph.SUMMARY, "Phone sync", tint = WearPalette.Mint, onClick = onSync)
+            }
+            Spacer(Modifier.height(6.dp))
+            GlyphIcon(glyph, WearPalette.Lime, 44.dp)
+            Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White, textAlign = TextAlign.Center, maxLines = 2, modifier = Modifier.padding(horizontal = 26.dp, vertical = 2.dp))
+            Text(subtitle, fontSize = 12.sp, color = WearPalette.Muted, textAlign = TextAlign.Center, maxLines = 1)
+            Spacer(Modifier.height(8.dp))
+            RoundGlyphButton(Glyph.PLAY, "Start $title", play, size = 56.dp, primary = true)
+        }
     }
 }
 
@@ -443,31 +511,88 @@ private fun CatalogScreen(onPicked: () -> Unit) {
     }
 }
 
+/** What the summary shows, captured the moment the workout ends. */
+private data class WatchSummary(
+    val title: String, val glyph: Glyph, val outdoor: Boolean, val activeMs: Long, val startedAt: java.time.Instant, val endedAt: java.time.Instant,
+    val meters: Double, val sets: Int, val reps: Int, val activeKcal: Int?, val totalKcal: Int?, val measured: Boolean,
+)
+
+/** End: finishes straight away (like Workout), then shows the summary. ✕ goes home. */
 @Composable
-private fun FinishScreen(onDone: () -> Unit, onCancel: () -> Unit) {
+private fun FinishScreen(onDone: () -> Unit, @Suppress("UNUSED_PARAMETER") onCancel: () -> Unit) {
     val c = LocalWear.current
-    val scope = rememberCoroutineScope()
-    val active by c.active.collectAsStateWithLifecycle()
-    val hr = heartRateSummary(active?.id, ticker(5000))
+    val s0 = remember { c.active.value }
+    val outdoor = s0?.let { OutdoorActivity.of(it) } != null
+    val numbers = if (s0 != null && outdoor) cardioNumbers(s0) else null
+    val strength = if (s0 != null && !outdoor) watchCalories(s0) else null
+    val hr = heartRateSummary(s0?.id, ticker(5000))
+    var summary by remember { mutableStateOf<WatchSummary?>(null) }
+    LaunchedEffect(s0?.id) {
+        if (s0 == null || summary != null) return@LaunchedEffect
+        val cal = numbers?.calories ?: strength
+        summary = WatchSummary(
+            title = s0.title.substringBefore(" — "), glyph = glyphForTitle(s0.title), outdoor = outdoor,
+            activeMs = ActiveTime.elapsedMs(s0.clock, c.clock), startedAt = s0.startedAt, endedAt = Instant.now(),
+            meters = numbers?.meters ?: 0.0, sets = s0.liveSets.size, reps = s0.liveSets.sumOf { it.measurement.reps ?: 0 },
+            activeKcal = cal?.active, totalKcal = cal?.total, measured = cal?.measured == true,
+        )
+        // Repeated finishes are no-ops in the engine, so a double tap is harmless.
+        c.cardio.finish(s0)
+        c.sync.syncSoon()
+    }
+    val sum = summary
+    if (sum == null) {
+        if (s0 == null) LaunchedEffect(Unit) { onDone() }
+        Box(Modifier.fillMaxSize().background(Color.Black))
+        return
+    }
     Screen {
-        item { ListHeader { Text("Finish workout?") } }
-        item { Text("${active?.liveSets?.size ?: 0} sets recorded", textAlign = TextAlign.Center) }
-        hr?.let { h -> item { Text("♥ avg ${h.avgBpm} · max ${h.maxBpm} bpm", textAlign = TextAlign.Center, style = MaterialTheme.typography.caption2) } }
         item {
-            Chip(
-                onClick = {
-                    val s = active
-                    scope.launch {
-                        // Repeated finishes are no-ops in the engine, so a double tap is harmless.
-                        if (s != null) c.cardio.finish(s)
-                        c.sync.syncSoon()
-                        onDone()
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(), label = { Text("Finish") },
-            )
+            Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                SmallRoundButton(Glyph.CLOSE, "Done", onClick = onDone)
+                Spacer(Modifier.weight(1f))
+                Text("Summary", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = WearPalette.Lime)
+            }
         }
-        item { Chip(onClick = onCancel, modifier = Modifier.fillMaxWidth(), colors = ChipDefaults.secondaryChipColors(), label = { Text("Keep going") }) }
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                GlyphIcon(sum.glyph, WearPalette.Lime, 14.dp)
+                Text("  ${sum.title}", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1)
+            }
+        }
+        item { SummaryRow("Total time", workoutTime(sum.activeMs, hundredths = false), WorkoutColors.Timer) }
+        if (sum.outdoor) {
+            item { SummaryRow("Total distance", if (sum.meters >= 1000) "%.2fKM".format(sum.meters / 1000) else "${sum.meters.toInt()}M", WorkoutColors.Distance) }
+            val pace = if (sum.meters > 20) (sum.activeMs / sum.meters).toLong() else 0L
+            item { SummaryRow("Average pace", if (pace > 0) "%d'%02d\"/KM".format(pace / 60, pace % 60) else "--'--\"/KM", WorkoutColors.Pace) }
+        } else {
+            item { SummaryRow("Sets", "${sum.sets}", WearPalette.Lime) }
+            if (sum.reps > 0) item { SummaryRow("Total reps", "${sum.reps}", WearPalette.Lime) }
+        }
+        val approx = if (sum.measured) "" else "~"
+        item { SummaryRow("Active calories", sum.activeKcal?.let { "$approx${it}CAL" } ?: "--CAL", WorkoutColors.Pink) }
+        item { SummaryRow("Total calories", sum.totalKcal?.let { "$approx${it}CAL" } ?: "--CAL", WorkoutColors.Pink) }
+        item { SummaryRow("Average HR", hr?.let { "${it.avgBpm}BPM" } ?: "--BPM", WorkoutColors.Red) }
+        item {
+            val zone = java.time.ZoneId.systemDefault()
+            val day = java.time.format.DateTimeFormatter.ofPattern("MMMM d, yyyy")
+            val time = java.time.format.DateTimeFormatter.ofPattern("h:mm a")
+            Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp)) {
+                Text(sum.startedAt.atZone(zone).format(day), fontSize = 13.sp, color = Color.White)
+                Text(sum.startedAt.atZone(zone).format(time) + "–" + sum.endedAt.atZone(zone).format(time), fontSize = 13.sp, color = WearPalette.Muted)
+            }
+        }
+        item { Text("See every set and your route in REPULSE on your phone.", fontSize = 12.sp, color = WearPalette.Muted, textAlign = TextAlign.Center) }
+    }
+}
+
+/** A gray uppercase label over a big colored value, with a hairline above (Workout's summary). */
+@Composable
+private fun SummaryRow(label: String, value: String, color: Color) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(WearPalette.Muted.copy(alpha = .35f)))
+        Text(label.uppercase(), fontSize = 12.sp, color = Color.White, modifier = Modifier.padding(top = 4.dp))
+        Text(value, style = WatchNumber.copy(fontSize = 24.sp, color = color), maxLines = 1)
     }
 }
 
@@ -548,6 +673,25 @@ private fun watchProgressLabel(s: app.repulse.core.model.WorkoutSession): String
         else -> "Set ${p.next} of ${p.target}"
     }
     return listOfNotNull(sets, se.targetReps?.let { "$it reps" }, "tap to change").joinToString(" · ")
+}
+
+/** Distance, time, steps and calories of an outdoor workout, as the watch measures them. */
+internal data class CardioNumbers(val meters: Double, val elapsedSec: Long, val steps: Long?, val calories: app.repulse.core.activity.CalorieEstimate?)
+
+@Composable
+internal fun cardioNumbers(session: app.repulse.core.model.WorkoutSession): CardioNumbers {
+    val c = LocalWear.current
+    val reading by c.cardio.reading.collectAsStateWithLifecycle()
+    val weight by c.cardio.weight.collectAsStateWithLifecycle()
+    val measured by c.heartRate.calories.collectAsStateWithLifecycle()
+    ticker(1_000)
+    val meters = reading?.takeIf { it.sessionId == session.id }?.meters ?: c.cardio.meters(session.id)
+    val elapsed = ActiveTime.elapsedMs(session.clock, c.clock) / 1_000
+    val calories = steadyCalories(
+        session.id,
+        preferMeasured(measured?.takeIf { it.first == session.id }?.second, weight, elapsed, walkingCalories(weight, elapsed, meters)),
+    )
+    return CardioNumbers(meters, elapsed, reading?.takeIf { it.sessionId == session.id }?.steps ?: c.cardio.steps(session.id), calories)
 }
 
 @Composable

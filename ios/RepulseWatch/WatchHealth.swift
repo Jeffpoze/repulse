@@ -314,6 +314,7 @@ extension WatchHealth: HKWorkoutSessionDelegate, HKLiveWorkoutBuilderDelegate {
                let sum = stats.sumQuantity()?.doubleValue(for: .kilocalorie()),
                sum.isFinite, sum >= 0 {
                 self.basalKcal = max(self.basalKcal ?? 0, sum)
+                changed = true
             }
             if collectedTypes.contains(self.activeEnergyType),
                let stats = workoutBuilder.statistics(for: self.activeEnergyType),
@@ -323,7 +324,8 @@ extension WatchHealth: HKWorkoutSessionDelegate, HKLiveWorkoutBuilderDelegate {
                 changed = true
             }
             if changed {
-                self.onMetrics?(id, self.bpm.map(Double.init), self.kcal)
+                // Receivers store TOTAL calories (active + resting), so send the total.
+                self.onMetrics?(id, self.bpm.map(Double.init), self.totalKcal)
             }
         }
     }

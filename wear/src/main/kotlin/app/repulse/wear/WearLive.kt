@@ -89,7 +89,9 @@ internal enum class WatchStart(val route: String, val title: String, val subtitl
 internal fun StartScreen(kind: WatchStart, onStarted: () -> Unit) {
     val c = LocalWear.current
     val scope = rememberCoroutineScope()
-    var counting by remember { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    // Play on the workout card starts right away; only stop here when permissions are still needed.
+    var counting by remember { mutableStateOf(!needsWorkoutPermissions(context)) }
     val active by c.active.collectAsStateWithLifecycle()
     if (counting) {
         WatchCountdown(kind.title, kind.glyph) {
@@ -133,19 +135,48 @@ internal fun LiveWorkoutPages(
     onExercises: () -> Unit,
     onFinish: () -> Unit,
 ) {
-    // Controls, then three tiles: the logger, energy (time, calories, burn rate) and heart rate.
-    val pager = rememberPagerState(initialPage = 1) { 4 }
+    // Like Apple's Workout app: controls on the left, the workout in the middle. The bezel scrolls
+    // the workout's views (main, heart rate, energy or route, and details for outdoor workouts).
+    val pager = rememberPagerState(initialPage = 1) { 2 }
+    val outdoor = OutdoorActivity.of(s) != null
+    val views = if (outdoor) 4 else 3
+    val vertical = rememberPagerState { views }
+    val scope = rememberCoroutineScope()
+    val viewsFocus = remember { FocusRequester() }
+    var editingReps by remember { mutableStateOf(false) }
+    var rotary by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(pager.currentPage, editingReps) {
+        if (pager.currentPage == 1 && !editingReps) { delay(60); runCatching { viewsFocus.requestFocus() } }
+    }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         HorizontalPager(pager, Modifier.fillMaxSize()) { page ->
             when (page) {
-                0 -> ControlsPage(s, onExercises, onFinish, onEnableHeartRate)
-                1 -> MainPage(s, rods, reps, onRods, onExercises, pageVisible = pager.currentPage == 1)
-                // Outdoor workouts get their route instead; it shows calories too.
-                2 -> if (OutdoorActivity.of(s) != null) RouteTile(s) else EnergyTile(s)
-                else -> HeartTile(s)
+                0 -> ControlsPage(s, onExercises, onFinish, onEnableHeartRate, onRods)
+                else -> androidx.compose.foundation.pager.VerticalPager(
+                    vertical,
+                    Modifier.fillMaxSize()
+                        .onRotaryScrollEvent { ev ->
+                            rotary += ev.verticalScrollPixels
+                            if (kotlin.math.abs(rotary) > 60f) {
+                                val target = (vertical.currentPage + if (rotary > 0) 1 else -1).coerceIn(0, views - 1)
+                                rotary = 0f
+                                scope.launch { vertical.animateScrollToPage(target) }
+                            }
+                            true
+                        }
+                        .focusRequester(viewsFocus).focusable(),
+                ) { v ->
+                    when (v) {
+                        0 -> MainPage(s, rods, reps, onRods, onExercises, editingReps = editingReps, onEditingReps = { editingReps = it })
+                        1 -> HeartTile(s)
+                        2 -> if (outdoor) RouteTile(s) else EnergyTile(s)
+                        else -> Screen { item { WatchCardioMetrics(s) } }
+                    }
+                }
             }
         }
-        PageDots(4, pager.currentPage, Modifier.align(Alignment.BottomCenter))
+        PageDots(2, pager.currentPage, Modifier.align(Alignment.BottomCenter))
+        if (pager.currentPage == 1) ViewDots(views, vertical.currentPage, Modifier.align(Alignment.CenterEnd).padding(end = 6.dp))
         val c = LocalWear.current
         val tick = ticker(100)
         val left = s.rest?.takeIf { s.status == SessionStatus.ACTIVE }?.let { RestPolicy.remainingMs(it, c.clock).also { tick } }
@@ -160,7 +191,8 @@ private fun MainPage(
     reps: MutableState<Int>,
     onRods: () -> Unit,
     onExercises: () -> Unit,
-    pageVisible: Boolean,
+    editingReps: Boolean,
+    onEditingReps: (Boolean) -> Unit,
 ) {
     val c = LocalWear.current
     val scope = rememberCoroutineScope()
@@ -174,7 +206,8 @@ private fun MainPage(
     var flash by remember { mutableStateOf<String?>(null) }
     var rating by remember { mutableStateOf<Triple<app.repulse.core.model.Exercise, Measurement, RodSelection?>?>(null) }
     LaunchedEffect(Unit) { while (true) { delay(250); now = Instant.now() } }
-    LaunchedEffect(pageVisible) { if (pageVisible) { delay(80); runCatching { focus.requestFocus() } } }
+    // The bezel scrolls the views; tapping the rep count hands it to reps until you tap again or log.
+    LaunchedEffect(editingReps) { if (editingReps) { delay(60); runCatching { focus.requestFocus() } } }
 
     val e = s.currentExerciseId?.let { id -> exercises.firstOrNull { it.id == id } }
     val outdoor = OutdoorActivity.of(s)
@@ -193,7 +226,7 @@ private fun MainPage(
     Box(
         Modifier.fillMaxSize()
             .onRotaryScrollEvent { ev ->
-                if (e?.kind?.usesReps != true) return@onRotaryScrollEvent false
+                if (!editingReps || e?.kind?.usesReps != true) return@onRotaryScrollEvent false
                 rotary += ev.verticalScrollPixels
                 if (kotlin.math.abs(rotary) > 40f) {
                     reps.value = (reps.value + if (rotary > 0) 1 else -1).coerceIn(1, 999)
@@ -209,13 +242,18 @@ private fun MainPage(
             EdgeRing(remaining / (rest.durationSec * 1000f), WearPalette.Lime, Modifier.padding(3.dp))
         }
         if (outdoor != null) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 26.dp), horizontalAlignment = Alignment.Start) {
-                Text(elapsed, style = WatchNumber.copy(fontSize = 30.sp, color = if (paused) WearPalette.Muted else WearPalette.Lime))
-                WatchCardioMetrics(s)
+            val n = cardioNumbers(s)
+            Column(Modifier.fillMaxSize().padding(start = 30.dp, end = 18.dp, top = 22.dp), horizontalAlignment = Alignment.Start) {
+                // Inset a little more: the round screen cuts the top-left corner.
+                Box(Modifier.padding(start = 24.dp)) { WorkoutBadge(glyphForTitle(s.title), moving = !paused, size = 30.dp) }
+                WorkoutTimer({ ActiveTime.elapsedMs(s.clock, c.clock) }, paused, 28.sp)
+                MetricRow(n.calories?.let { (if (it.measured) "" else "~") + it.active } ?: "0", "ACTIVE\nCAL", fontSize = 24.sp)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("${bpm ?: "—"}", style = WatchNumber.copy(fontSize = 24.sp))
-                    GlyphIcon(Glyph.HEART, if (bpm != null) WearPalette.Coral else WearPalette.Muted, 16.dp, Modifier.padding(start = 3.dp))
+                    Text("${bpm ?: "--"}", style = WatchNumber.copy(fontSize = 24.sp))
+                    Spacer(Modifier.size(4.dp)); BeatingHeart(bpm, 15.dp)
                 }
+                MetricRow(if (n.meters >= 10 && n.elapsedSec > 0) paceText(n.elapsedSec * 1000 / n.meters) else "--'--\"", "AVERAGE\nPACE", fontSize = 24.sp)
+                MetricRow(if (n.meters >= 1000) "%.2fKM".format(n.meters / 1000) else "${n.meters.toInt()}M", fontSize = 24.sp)
             }
             return@Box
         }
@@ -223,12 +261,9 @@ private fun MainPage(
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             // The live timer's top line: heart rate and the workout's running time (it keeps
             // running through rests; while resting it moves to the middle, over the rest countdown).
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clearAndSetSemantics {
-                contentDescription = "Heart rate ${bpm ?: "unavailable"}" + if (resting) "" else ", time $elapsed"
-            }) {
-                GlyphIcon(Glyph.HEART, if (bpm != null) WearPalette.Coral else WearPalette.Muted, 13.dp)
-                Text(" ${bpm ?: "—"}", style = WatchNumber.copy(fontSize = 15.sp))
-                if (!resting) Text("  $elapsed", style = WatchNumber.copy(fontSize = 15.sp, color = if (paused) WearPalette.Muted else WearPalette.Lime))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                WorkoutBadge(glyphForTitle(s.title), moving = !paused && !resting, size = 26.dp)
+                if (!resting) WorkoutTimer({ ActiveTime.elapsedMs(s.clock, c.clock) }, paused, 22.sp)
             }
             Text(
                 e?.name ?: "Choose exercise",
@@ -253,8 +288,16 @@ private fun MainPage(
                                 .semantics { contentDescription = "Rest ${(remaining + 999) / 1000} seconds left, tap to skip" }
                                 .watchPressable { scope.launch { c.controller.dispatch(s.id, WorkoutCommand.CancelRest) } })
                     } else if (e?.kind?.usesReps == true) {
-                        Text("${reps.value}", style = WatchNumber.copy(fontSize = 50.sp, lineHeight = 52.sp), modifier = Modifier.semantics { contentDescription = "${reps.value} reps, turn the bezel to change" })
-                        Text(flash ?: "REPS", fontSize = 10.sp, color = if (flash != null) WearPalette.Lime else WearPalette.Muted)
+                        Text(
+                            "${reps.value}",
+                            style = WatchNumber.copy(fontSize = 46.sp, lineHeight = 48.sp, color = if (editingReps) Color.Black else Color.White),
+                            modifier = Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                                .background(if (editingReps) WearPalette.Lime else Color.Transparent)
+                                .watchPressable { onEditingReps(!editingReps) }
+                                .padding(horizontal = if (editingReps) 8.dp else 0.dp)
+                                .semantics { contentDescription = "${reps.value} reps, " + if (editingReps) "turn the bezel to change" else "tap to change" },
+                        )
+                        Text(flash ?: if (editingReps) "REPS · TURN BEZEL" else "REPS · TAP TO SET", fontSize = 10.sp, color = if (flash != null || editingReps) WearPalette.Lime else WearPalette.Muted)
                     } else if (e != null) {
                         Text("Log on phone", fontSize = 14.sp, color = WearPalette.Muted)
                     }
@@ -301,8 +344,11 @@ private fun MainPage(
                 Column {
                     // Health Services' measurement when it has one, otherwise the shared estimate.
                     val shown = watchCalories(s)
-                    Text(shown?.let { (if (it.measured) "" else "~") + "${it.active}" } ?: "—", style = WatchNumber.copy(fontSize = 17.sp, color = if (paused) WearPalette.Muted else WearPalette.Lime))
-                    Text("CAL", fontSize = 9.sp, color = WearPalette.Muted)
+                    MetricRow(shown?.let { (if (it.measured) "" else "~") + "${it.active}" } ?: "0", "ACTIVE\nCAL", fontSize = 18.sp)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("${bpm ?: "--"}", style = WatchNumber.copy(fontSize = 18.sp))
+                        Spacer(Modifier.size(3.dp)); BeatingHeart(bpm, 12.dp)
+                    }
                 }
                 if (e?.kind?.usesReps == true) {
                     // Ends the set with the reps shown (turn the bezel first if you did fewer), then asks how it was.
@@ -310,6 +356,7 @@ private fun MainPage(
                         val selection = RodSelection(rods.value.map { app.repulse.core.model.RodId(it) }.toSet())
                         val load = if (e.kind == ExerciseKind.ROD_MACHINE) RodMath.snapshot(selection, inventory) else null
                         val m = Measurement(reps = reps.value, rods = load)
+                        onEditingReps(false)
                         scope.launch {
                             val o = c.controller.dispatch(s.id, WorkoutCommand.AddSet(SetId(c.controller.newSetId()), e.id, m))
                             flash = (o as? Outcome.Rejected)?.error?.message() ?: "LOGGED"
@@ -369,34 +416,53 @@ private fun WatchSetFeedback(
 }
 
 @Composable
-private fun ControlsPage(s: WorkoutSession, onExercises: () -> Unit, onFinish: () -> Unit, onEnableHeartRate: () -> Unit) {
+private fun ControlsPage(s: WorkoutSession, onExercises: () -> Unit, onFinish: () -> Unit, onEnableHeartRate: () -> Unit, onRods: () -> Unit) {
     val c = LocalWear.current
     val scope = rememberCoroutineScope()
     val hr by c.heartRate.status.collectAsStateWithLifecycle()
     val paused = s.status == SessionStatus.PAUSED
+    val outdoor = OutdoorActivity.of(s) != null
+    val exercises by c.exercises.collectAsStateWithLifecycle()
+    val usesRods = s.currentExerciseId?.let { id -> exercises.firstOrNull { it.id == id } }?.kind == ExerciseKind.ROD_MACHINE
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(if (paused) "Paused" else s.title, fontSize = 13.sp, color = if (paused) WearPalette.Lime else WearPalette.Muted, maxLines = 1)
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                RoundAction(Glyph.CLOSE, "End", onFinish, WearPalette.Coral, WearPalette.Coral.copy(alpha = .18f))
-                RoundAction(
-                    if (paused) Glyph.PLAY else Glyph.PAUSE, if (paused) "Resume" else "Pause",
+        // Like Workout: the title in green, then small tinted pills with a label under each.
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(s.title.substringBefore(" — "), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = WearPalette.Lime, maxLines = 1)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PillAction(Glyph.CLOSE, "End", WorkoutColors.Red, onFinish)
+                PillAction(
+                    if (paused) Glyph.PLAY else Glyph.PAUSE, if (paused) "Resume" else "Pause", WorkoutColors.Timer,
                     { scope.launch { c.controller.dispatch(s.id, if (paused) WorkoutCommand.Resume else WorkoutCommand.Pause) } },
-                    WearPalette.Lime, WearPalette.Lime.copy(alpha = .18f),
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                RoundAction(Glyph.NEXT, "Next", {
+            if (!outdoor) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PillAction(Glyph.NEXT, "Next", WearPalette.Lime, {
                     val next = (1 until s.exercises.size).map { (s.currentIndex + it) % s.exercises.size }.firstOrNull { !s.exercises[it].skipped }
                     if (next != null) scope.launch { c.controller.dispatch(s.id, WorkoutCommand.SelectExercise(next)) }
-                }, Color.White, WearPalette.CardHigh)
-                RoundAction(Glyph.PLUS, "Add", onExercises, Color.White, WearPalette.CardHigh)
+                })
+                if (usesRods) PillAction(Glyph.MACHINE, "Rods", WearPalette.Mint, onRods)
+                else PillAction(Glyph.PLUS, "Exercises", Color.White, onExercises)
             }
             if (hr == HrStatus.NeedsPermission) {
                 Text("♥ Enable heart rate", fontSize = 12.sp, color = WearPalette.Mint, modifier = Modifier.watchPressable(onClick = onEnableHeartRate).padding(4.dp))
             }
         }
     }
+}
+
+/** Small dots on the right edge: which of the workout's views is showing. */
+@Composable
+internal fun ViewDots(count: Int, current: Int, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        repeat(count) { i ->
+            Box(Modifier.size(if (i == current) 5.dp else 4.dp).clip(CircleShape).background(if (i == current) Color.White else WearPalette.Muted.copy(alpha = .5f)))
+        }
+    }
+}
+
+private fun paceText(secPerKm: Double): String {
+    val sec = secPerKm.toLong()
+    return "%d'%02d\"".format(sec / 60, sec % 60)
 }
 
 internal fun glyphForTitle(title: String): Glyph = when {

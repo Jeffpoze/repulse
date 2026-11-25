@@ -915,22 +915,36 @@ private struct PhoneMirrorView: View {
     let phone: PhoneWorkoutSnapshot
     @State private var confirmEnd = false
 
+    private var glyph: WatchGlyph {
+        switch phone.kind {
+        case "walk": .walk
+        case "run": .run
+        case "cycle": .cycle
+        case "bowflex": .machine
+        case "Push-ups": .pushUp
+        case "Wall push-ups": .wallPushUp
+        default: .custom
+        }
+    }
+
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { ctx in
             let restLeft = (!phone.paused ? phone.restEnd.map { Int(ceil($0.timeIntervalSince(ctx.date))) } : nil) ?? 0
             ZStack {
                 ScrollView {
                     VStack(spacing: 8) {
-                        HStack {
+                        HStack(spacing: 8) {
+                            WorkoutBadge(glyph: glyph, color: WatchPalette.lime, animated: !phone.paused)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text("ON IPHONE").font(.system(size: 10, weight: .bold)).foregroundStyle(WatchPalette.mint)
+                                Text(shortTitle(phone.title)).font(.system(size: 14, weight: .bold)).foregroundStyle(WatchPalette.text).lineLimit(1)
+                            }
+                            Spacer()
                             Button { store.showingPhoneControls = false } label: {
                                 Image(systemName: "chevron.left").font(.caption).foregroundStyle(WatchPalette.muted)
                             }
                             .buttonStyle(.plain)
-                            Text("ON IPHONE").font(.system(size: 10, weight: .bold)).foregroundStyle(WatchPalette.mint)
-                            Spacer()
                         }
-
-                        Text(phone.title).font(.system(size: 15, weight: .bold)).foregroundStyle(WatchPalette.text).lineLimit(1)
 
                         if phone.paused {
                             Text(phone.elapsed.isEmpty ? "Paused" : phone.elapsed).font(.watchNumber(32)).foregroundStyle(WatchPalette.muted)

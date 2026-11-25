@@ -337,9 +337,12 @@ final class WatchWorkoutStore: NSObject, ObservableObject, WCSessionDelegate {
         )
         motion.stopAll()
         Task {
+            let totalKcal = self.summary?.totalKcal
             let (finalKcal, finalRoute) = await health.finish(save: true, steps: steps)
-            if let finalKcal, finalKcal > 0 {
-                app.setMeasuredCalories(sessionId: sessionId, totalKcal: finalKcal)
+            // The phone stores TOTAL calories (active + resting). Before resting energy was read,
+            // active calories were sent here, which made the phone under-count active calories.
+            if let total = totalKcal ?? finalKcal, total > 0 {
+                app.setMeasuredCalories(sessionId: sessionId, totalKcal: total)
             }
             let err = isOutdoor
                 ? app.finishOutdoor(meters: finalRoute.meters, steps: Int32(steps))
