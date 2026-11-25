@@ -37,6 +37,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -231,4 +232,107 @@ internal fun WatchRow(title: String, subtitle: String? = null, onClick: () -> Un
         Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (accent) WearPalette.Mint else Color.White, maxLines = 1)
         subtitle?.let { Text(it, fontSize = 11.sp, color = WearPalette.Muted, maxLines = 2) }
     }
+}
+
+// ---- Apple Workout-style pieces (same look as the Apple Watch app) ----
+
+internal object WorkoutColors {
+    val Timer = Color(0xFFFFE00A)
+    val Red = Color(0xFFFF453A)
+    val Pink = Color(0xFFFA3C6E)
+    val Blue = Color(0xFF4FB8FF)
+    val Distance = Color(0xFF3FA9F5)
+    val Pace = Color(0xFF64E0E6)
+}
+
+/** The workout figure in a tinted circle; it moves (walking, push-ups…) while [moving]. */
+@androidx.compose.runtime.Composable
+internal fun WorkoutBadge(glyph: Glyph, moving: Boolean, size: androidx.compose.ui.unit.Dp = 34.dp) {
+    val periodMs = when (glyph) {
+        Glyph.WALK -> 1100; Glyph.RUN, Glyph.WORKOUT -> 600; Glyph.CYCLE -> 800
+        Glyph.PUSH_UP, Glyph.WALL_PUSH_UP -> 1600; Glyph.MACHINE -> 1800; else -> 1400
+    }
+    var phase by androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    androidx.compose.runtime.LaunchedEffect(moving, periodMs) {
+        if (!moving) { phase = 0f; return@LaunchedEffect }
+        val start = androidx.compose.runtime.withFrameMillis { it }
+        while (true) {
+            androidx.compose.runtime.withFrameMillis { now -> phase = (((now - start) % periodMs) / periodMs.toFloat()).coerceAtLeast(0.0001f) }
+        }
+    }
+    Box(Modifier.size(size).clip(CircleShape).background(WearPalette.Lime.copy(alpha = .22f)), contentAlignment = Alignment.Center) {
+        GlyphIcon(glyph, WearPalette.Lime, size * 0.62f, phase = phase)
+    }
+}
+
+/** Elapsed time with hundredths, like Workout's yellow timer (0:12.34, 1:02:03.45). */
+@androidx.compose.runtime.Composable
+internal fun WorkoutTimer(elapsedMs: () -> Long, paused: Boolean, fontSize: androidx.compose.ui.unit.TextUnit = 30.sp) {
+    var ms by androidx.compose.runtime.remember { androidx.compose.runtime.mutableLongStateOf(elapsedMs()) }
+    androidx.compose.runtime.LaunchedEffect(paused) {
+        ms = elapsedMs()
+        if (paused) return@LaunchedEffect
+        while (true) androidx.compose.runtime.withFrameMillis { ms = elapsedMs() }
+    }
+    Text(
+        workoutTime(ms, hundredths = !paused || true),
+        style = WatchNumber.copy(fontSize = fontSize, color = if (paused) WearPalette.Muted else WorkoutColors.Timer),
+        maxLines = 1,
+    )
+}
+
+internal fun workoutTime(ms: Long, hundredths: Boolean = true): String {
+    val total = ms / 1000
+    val h = total / 3600; val m = (total / 60) % 60; val s = total % 60; val cs = (ms / 10) % 100
+    val main = if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%02d:%02d".format(m, s)
+    return if (hundredths) main + ".%02d".format(cs) else main
+}
+
+/** A red heart that beats at [bpm] (still without a reading). */
+@androidx.compose.runtime.Composable
+internal fun BeatingHeart(bpm: Int?, size: androidx.compose.ui.unit.Dp = 16.dp) {
+    val beat = androidx.compose.animation.core.rememberInfiniteTransition(label = "heart")
+    val periodMs = bpm?.let { (60_000 / it.coerceIn(40, 200)) } ?: 1000
+    val scale by beat.animateFloat(
+        initialValue = if (bpm != null) 0.9f else 1f, targetValue = if (bpm != null) 1.18f else 1f,
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween<Float>(periodMs / 2), androidx.compose.animation.core.RepeatMode.Reverse),
+        label = "beat",
+    )
+    GlyphIcon(Glyph.HEART, WorkoutColors.Red, size, Modifier.graphicsLayer { scaleX = scale; scaleY = scale })
+}
+
+/** A big white number with a small two-line uppercase label beside it (Workout's metric row). */
+@androidx.compose.runtime.Composable
+internal fun MetricRow(value: String, label: String = "", color: Color = Color.White, fontSize: androidx.compose.ui.unit.TextUnit = 28.sp) {
+    androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.semantics(mergeDescendants = true) {}) {
+        Text(value, style = WatchNumber.copy(fontSize = fontSize, color = color), maxLines = 1)
+        if (label.isNotEmpty()) {
+            Text(label.uppercase(), fontSize = 10.sp, lineHeight = 11.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(start = 4.dp))
+        }
+    }
+}
+
+/** A tinted pill with a label under it, like Workout's End / Pause controls. */
+@androidx.compose.runtime.Composable
+internal fun PillAction(glyph: Glyph, label: String, tint: Color, onClick: () -> Unit, enabled: Boolean = true) {
+    androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            Modifier.size(width = 64.dp, height = 38.dp).clip(CircleShape)
+                .background((if (enabled) tint else WearPalette.Muted).copy(alpha = if (enabled) .26f else .16f))
+                .watchPressable(enabled, onClick)
+                .semantics { contentDescription = label },
+            contentAlignment = Alignment.Center,
+        ) { GlyphIcon(glyph, if (enabled) tint else WearPalette.Muted, 20.dp) }
+        Text(label, fontSize = 12.sp, color = if (enabled) Color.White else WearPalette.Muted, modifier = Modifier.padding(top = 2.dp))
+    }
+}
+
+/** A small frosted round button (corner buttons on the workout cards). */
+@androidx.compose.runtime.Composable
+internal fun SmallRoundButton(glyph: Glyph, description: String, tint: Color = Color.White, onClick: () -> Unit) {
+    Box(
+        Modifier.size(32.dp).clip(CircleShape).background(Color.White.copy(alpha = .14f)).watchPressable(onClick = onClick)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) { GlyphIcon(glyph, tint, 16.dp) }
 }
