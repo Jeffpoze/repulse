@@ -103,7 +103,7 @@ struct PillAction: View {
                 Image(systemName: symbol)
                     .font(.system(size: 21, weight: .semibold))
                     .foregroundStyle(enabled ? tint : WatchPalette.muted)
-                    .frame(width: 76, height: 42)
+                    .frame(width: 80, height: 46)
                     .background((enabled ? tint : WatchPalette.muted).opacity(enabled ? 0.26 : 0.16), in: Capsule())
                 Text(label).font(.system(size: 13, weight: .medium)).foregroundStyle(enabled ? WatchPalette.text : WatchPalette.muted).lineLimit(1)
             }
@@ -130,7 +130,7 @@ struct MetricRow: View {
             }
             if !label.isEmpty {
                 Text(label.uppercased())
-                    .font(.system(size: 10, weight: .bold))
+                    .font(.system(size: 11, weight: .bold))
                     .foregroundStyle(WatchPalette.text)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)

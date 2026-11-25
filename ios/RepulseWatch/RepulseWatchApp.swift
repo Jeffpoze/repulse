@@ -286,13 +286,13 @@ private struct ControlsPage: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .center, spacing: 8) {
+            VStack(alignment: .center, spacing: 4) {
                 Text(shortTitle(state.title))
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(WatchPalette.lime)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .trailing)
-                LazyVGrid(columns: [GridItem(.fixed(76), spacing: 10), GridItem(.fixed(76), spacing: 10)], spacing: 8) {
+                LazyVGrid(columns: [GridItem(.fixed(80), spacing: 9), GridItem(.fixed(80), spacing: 9)], spacing: 6) {
                     PillAction(symbol: "xmark", label: "End", tint: WatchPalette.red, action: onEnd)
                     PillAction(symbol: state.paused ? "play.fill" : "pause.fill", label: state.paused ? "Resume" : "Pause", tint: WatchPalette.timer) {
                         state.paused ? store.resume() : store.pause()
@@ -379,8 +379,8 @@ private struct MainLoggerPage: View {
     private var heartRow: some View {
         let bpm = store.health.bpm
         return HStack(spacing: 4) {
-            Text(bpm.map(String.init) ?? "--").font(.watchNumber(28)).foregroundStyle(WatchPalette.text)
-            BeatingHeart(bpm: bpm, size: 16)
+            Text(bpm.map(String.init) ?? "--").font(.watchNumber(32)).foregroundStyle(WatchPalette.text)
+            BeatingHeart(bpm: bpm, size: 18)
             if let bpm {
                 let zone = HeartRateZone.forBpm(bpm)
                 Text("ZONE \(zone.number)").font(.system(size: 10, weight: .bold)).foregroundStyle(zone.color)
@@ -510,8 +510,9 @@ private struct MainLoggerPage: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .padding(.horizontal, 10)
-        .padding(.top, 4)
+        .padding(.leading, 14)
+        .padding(.trailing, 10)
+        .padding(.top, 10)
         .ignoresSafeArea(edges: .top)
     }
 
@@ -519,19 +520,19 @@ private struct MainLoggerPage: View {
     private var outdoorBody: some View {
         let meters = store.health.route.meters
         let elapsedSec = max(1, Int(state.elapsedMs / 1000))
-        VStack(alignment: .leading, spacing: 1) {
+        VStack(alignment: .leading, spacing: 0) {
             WorkoutBadge(glyph: glyph, color: WatchPalette.lime, animated: !state.paused)
-            timer
+            WorkoutTimer(startEpochMs: state.timerStartEpochMs, paused: state.paused, pausedText: state.clockText, size: 34)
             // Workout's order: active calories, heart rate, pace (or speed), distance.
-            MetricRow(value: store.health.kcal.map { "\(Int($0.rounded()))" } ?? "0", label: "ACTIVE\nCAL", size: 28)
+            MetricRow(value: store.health.kcal.map { "\(Int($0.rounded()))" } ?? "0", label: "ACTIVE\nCAL", size: 32)
             heartRow
             if state.cardKind == "cycle" {
-                MetricRow(value: meters > 0 ? String(format: "%.1f", meters * 3.6 / Double(elapsedSec)) : "--", label: "AVERAGE\nKM/H", size: 28)
+                MetricRow(value: meters > 0 ? String(format: "%.1f", meters * 3.6 / Double(elapsedSec)) : "--", label: "AVERAGE\nKM/H", size: 32)
             } else {
                 let paceSec = meters > 20 ? Int(Double(elapsedSec) * 1000.0 / meters) : 0
-                MetricRow(value: paceSec > 0 ? String(format: "%d'%02d\"", paceSec / 60, paceSec % 60) : "--'--\"", label: "AVERAGE\nPACE", size: 28)
+                MetricRow(value: paceSec > 0 ? String(format: "%d'%02d\"", paceSec / 60, paceSec % 60) : "--'--\"", label: "AVERAGE\nPACE", size: 32)
             }
-            MetricRow(value: meters >= 1000 ? String(format: "%.2fKM", meters / 1000) : "\(Int(meters))M", size: 28)
+            MetricRow(value: meters >= 1000 ? String(format: "%.2fKM", meters / 1000) : "\(Int(meters))M", size: 32)
             HStack(spacing: 10) {
                 if state.cardKind == "walk" && store.motion.steps > 0 {
                     Text("\(store.motion.steps) STEPS").font(.system(size: 10, weight: .bold)).foregroundStyle(WatchPalette.muted)
@@ -542,8 +543,9 @@ private struct MainLoggerPage: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .padding(.horizontal, 10)
-        .padding(.top, 4)
+        .padding(.leading, 14)
+        .padding(.trailing, 10)
+        .padding(.top, 10)
         .ignoresSafeArea(edges: .top)
     }
 }
