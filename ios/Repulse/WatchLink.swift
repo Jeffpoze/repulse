@@ -86,6 +86,7 @@ final class WatchLink: NSObject, ObservableObject, WCSessionDelegate {
             if kg > 0 { snapshot["weightKg"] = kg }
             snapshot["defaultRestSec"] = Int(store.app.defaultRestSec())
             snapshot["weightUnit"] = store.app.weightUnit()
+            snapshot["followRoute"] = store.savedRoutes.following.map { SavedRoutes.shared.toJson(routes: [$0]) } ?? ""
         }
         if let state {
             if !state.paused {

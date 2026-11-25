@@ -15,6 +15,7 @@
 		2F13E744E66B922A90880F6E /* LiveWorkoutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11C94A99DA85B0AEB13A0C04 /* LiveWorkoutView.swift */; };
 		36F852FE1619DD294E664BA5 /* RepulseWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF5A45B86F253079FC3CAA67 /* RepulseWidgets.swift */; };
 		3C920E2238E90AC4949AA937 /* RepulseWatchWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 8A8151F6A9F032B177AA5845 /* RepulseWatchWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		3D788030D0329B4157D46630 /* SavedRoutesUI.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6DDCF6CC4D961B4DC590D48 /* SavedRoutesUI.swift */; };
 		43431D325633458EF394161B /* Pr3000View.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4DC88849ECEBA08A792905E1 /* Pr3000View.swift */; };
 		43AAC950ECF9563CB32BFDDC /* AICoach.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDFDFBF499D840FC24A99D21 /* AICoach.swift */; };
 		442A0BAA0133331B6326330D /* WorkoutActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24B677AADA4380D4CF2060D6 /* WorkoutActivity.swift */; };
@@ -152,6 +153,7 @@
 		D97349D5DF8EB6E46A81196E /* Repulse.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Repulse.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		DF169B01CE6C69DA811A226B /* AppleHealth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleHealth.swift; sourceTree = "<group>"; };
 		E6D46B852ABB52B20D2AAF71 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		E6DDCF6CC4D961B4DC590D48 /* SavedRoutesUI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavedRoutesUI.swift; sourceTree = "<group>"; };
 		EE486F732387FACD851EA976 /* RepulseWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = RepulseWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		F3C2A4FBCF19E215B635E758 /* WatchWorkoutStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchWorkoutStore.swift; sourceTree = "<group>"; };
 		F61460AE1E5F271609114FBF /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
@@ -214,6 +216,7 @@
 				A57E690E9E7AABB263A272ED /* Pr3000Schematic.swift */,
 				4DC88849ECEBA08A792905E1 /* Pr3000View.swift */,
 				6BAE5CF399FB422B20FF280B /* RepulseApp.swift */,
+				E6DDCF6CC4D961B4DC590D48 /* SavedRoutesUI.swift */,
 				7A1A33651475DBABDE147C01 /* SetWidgets.swift */,
 				4332328948378BDD009A8CA4 /* Theme.swift */,
 				9A82F9A19EA2E2251B44D2BB /* WatchLink.swift */,
@@ -491,6 +494,7 @@
 				66A4CBED8CD514DFF2ABE0ED /* Pr3000Schematic.swift in Sources */,
 				43431D325633458EF394161B /* Pr3000View.swift in Sources */,
 				7747E9736314E5D4181AC38C /* RepulseApp.swift in Sources */,
+				3D788030D0329B4157D46630 /* SavedRoutesUI.swift in Sources */,
 				7AD25BEA877C83B1CF279D41 /* SetWidgets.swift in Sources */,
 				A2116696CDD8C6844D58F7CC /* Theme.swift in Sources */,
 				E0284AFF1BD28416345E1AF5 /* WatchLink.swift in Sources */,

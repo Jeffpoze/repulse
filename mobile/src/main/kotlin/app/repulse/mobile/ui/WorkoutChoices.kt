@@ -154,6 +154,7 @@ internal fun WorkoutChoices(nav: Navigator) {
                 playEnabled = idle && (!walkOnWatch || watch != null),
                 live = live("walk"),
             ) {
+                if (!walkOnWatch) FollowRoutePicker(OutdoorActivity.WALK, nav)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OptionTile("This phone", !walkOnWatch, { walkOnWatch = false }, Modifier.weight(1f), "GPS")
                     OptionTile("On watch", walkOnWatch, { walkOnWatch = true }, Modifier.weight(1f), if (watch != null) watch.peerName else "not connected")
@@ -165,11 +166,11 @@ internal fun WorkoutChoices(nav: Navigator) {
 
             ActivityCard(Glyph.RUN, "Outdoor run", "GPS distance and pace", onPlay = {
                 startAfterCountdown("Outdoor run", Glyph.RUN) { c.controller.start("Outdoor run", null, listOf(ExerciseId("ex.cardio.run"))); nav.replace(Routes.WORKOUT) }
-            }, playEnabled = idle, live = live("run"))
+            }, playEnabled = idle, live = live("run")) { FollowRoutePicker(OutdoorActivity.RUN, nav) }
 
             ActivityCard(Glyph.CYCLE, "Outdoor cycle", "GPS distance and speed", onPlay = {
                 startAfterCountdown("Outdoor cycle", Glyph.CYCLE) { c.controller.start("Outdoor cycle", null, listOf(ExerciseId("ex.cardio.cycle"))); nav.replace(Routes.WORKOUT) }
-            }, playEnabled = idle, live = live("cycle"))
+            }, playEnabled = idle, live = live("cycle")) { FollowRoutePicker(OutdoorActivity.CYCLE, nav) }
 
             ActivityCard(Glyph.CUSTOM, "Custom workout", "Any exercises, your routines", onPlay = {
                 scope.launch { c.controller.start("Workout", null, emptyList()); nav.go(Routes.WORKOUT) }

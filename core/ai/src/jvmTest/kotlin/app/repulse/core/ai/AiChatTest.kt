@@ -80,20 +80,6 @@ class AiChatTest {
         assertEquals(listOf(true, false), chat.messages.map { it.fromUser })
     }
 
-    @Test fun openAiToolCallThenAnswer() {
-        val chat = AiChat(AiProvider.OPENAI, "gpt-test-mini", "KEY")
-        val first = chat.ask("What did I do last?", snapshot)
-        assertEquals("Bearer KEY", first.headers["Authorization"])
-        val call = """{"choices":[{"message":{"role":"assistant","content":null,"tool_calls":[{"id":"c1","type":"function","function":{"name":"get_workout","arguments":"{\"id\":\"w1\"}"}}]}}]}"""
-        val step = chat.receive(200, call, snapshot) as AiStep.Send
-        val messages = Json.parseToJsonElement(step.request.body!!).jsonObject["messages"]!!.jsonArray
-        assertEquals("system", messages[0].jsonObject["role"]!!.jsonPrimitive.content)
-        assertEquals("tool", messages[3].jsonObject["role"]!!.jsonPrimitive.content)
-        assertTrue(messages[3].toString().contains("set 1: 12 reps"))
-        assertTrue("null content dropped", !messages[2].toString().contains("null"))
-        assertEquals(AiStep.Reply("Full body."), chat.receive(200, """{"choices":[{"message":{"role":"assistant","content":"Full body."}}]}""", snapshot))
-    }
-
     @Test fun errorsForgetTheQuestionAndExplain() {
         val chat = AiChat(AiProvider.GEMINI, "m", "bad")
         chat.ask("Hi", snapshot)
@@ -116,9 +102,6 @@ class AiChatTest {
         assertEquals("gemini-3.6-flash", AiModels.pick(AiProvider.GEMINI, list))
         assertTrue("gemini-embedding-001" !in list && "gemini-2.5-flash-preview-tts" !in list)
 
-        val openAi = """{"data":[{"id":"gpt-5-mini"},{"id":"gpt-5.4-mini"},{"id":"gpt-5.4"},{"id":"gpt-5.4-mini-2026-03-01"},{"id":"gpt-realtime"},{"id":"text-embedding-3-small"}]}"""
-        val o = AiModels.parse(AiProvider.OPENAI, 200, openAi)!!
-        assertEquals("gpt-5.4-mini", AiModels.pick(AiProvider.OPENAI, o))
-        assertEquals(null, AiModels.parse(AiProvider.OPENAI, 401, "{}"))
+        assertEquals(null, AiModels.parse(AiProvider.GEMINI, 401, "{}"))
     }
 }

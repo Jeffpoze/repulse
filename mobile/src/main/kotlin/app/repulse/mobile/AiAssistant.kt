@@ -63,12 +63,17 @@ internal class AiAssistant(private val context: Context, private val container: 
     }
 
     init {
+        // The OpenAI API-key option was replaced by Sign in with ChatGPT: forget any saved key.
+        File(context.noBackupFilesDir, "ai-key-OPENAI.bin").delete()
+        prefs.edit().remove("model.OPENAI").remove("models.OPENAI").apply()
         // Version 0.5.0 kept one key in ai-key.bin; it belongs to the provider chosen then.
         val old = AtomicFile(File(context.noBackupFilesDir, "ai-key.bin"))
         if (old.baseFile.exists()) {
-            val p = runCatching { AiProvider.valueOf(prefs.getString("provider", null) ?: "") }.getOrDefault(AiProvider.GEMINI)
-            if (!keyFile(p).baseFile.exists()) old.baseFile.renameTo(keyFile(p).baseFile) else old.delete()
-            prefs.getString("model", null)?.let { prefs.edit().putString("model.${p.name}", it).putString("models.${p.name}", prefs.getString("models", "")).remove("model").remove("models").apply() }
+            // A key saved for the old OpenAI option is dropped, never filed under Gemini.
+            val p = AiProvider.named(prefs.getString("provider", null)).takeIf { prefs.getString("provider", null) != "OPENAI" }
+                ?: if (prefs.getString("provider", null) == null) AiProvider.GEMINI else null
+            if (p != null && !keyFile(p).baseFile.exists()) old.baseFile.renameTo(keyFile(p).baseFile) else old.delete()
+            if (p != null) prefs.getString("model", null)?.let { prefs.edit().putString("model.${p.name}", it).putString("models.${p.name}", prefs.getString("models", "")).remove("model").remove("models").apply() }
         }
     }
 
@@ -87,7 +92,7 @@ internal class AiAssistant(private val context: Context, private val container: 
     private var job: Job? = null
 
     private fun readSettings(): Settings {
-        val provider = runCatching { AiProvider.valueOf(prefs.getString("provider", null) ?: "") }.getOrDefault(AiProvider.GEMINI)
+        val provider = (AiProvider.named(prefs.getString("provider", null)) ?: AiProvider.GEMINI)
         return Settings(
             provider = provider,
             model = prefs.getString("model.${provider.name}", null).orEmpty(),

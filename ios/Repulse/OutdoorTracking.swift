@@ -100,6 +100,8 @@ final class OutdoorTracking: NSObject, ObservableObject, CLLocationManagerDelega
     @Published private(set) var liveSteps: Int = 0
 
     var onRouteUpdated: (() -> Void)?
+    /// Every good GPS fix of the active workout (for following a saved route).
+    var onFix: ((String, Point) -> Void)?
 
     private let manager = CLLocationManager()
     private let pedometer = CMPedometer()
@@ -258,6 +260,7 @@ final class OutdoorTracking: NSObject, ObservableObject, CLLocationManagerDelega
                 accuracyM: Float(fix.horizontalAccuracy),
                 altitudeM: alt
             )
+            onFix?(id, point)
             if let previous = last, fix.timestamp.timeIntervalSince(previous.timestamp) <= 30 {
                 let seconds = fix.timestamp.timeIntervalSince(previous.timestamp)
                 guard seconds > 0 else { continue }
@@ -385,153 +388,274 @@ private enum RouteMapTheme: String, CaseIterable {
     }
 }
 
-/// Interactive Strava-style route map with glowing polyline, Start/Finish pins, km split pins,
-/// live pulsing position dot, and Standard / Satellite toggle.
+/// Interactive Strava-style route map: your trail, the saved route you're following, Start/Finish
+/// and km pins, a live position dot, Map / Satellite, and an OpenStreetMap trails layer.
 struct StravaRouteMap: View {
     let route: OutdoorTracking.Route
     var liveCoordinate: CLLocationCoordinate2D? = nil
     var showKmPins: Bool = true
     var followUser: Bool = false
     var height: CGFloat = 280
+    var planned: SavedRoute? = nil
     var onExpand: (() -> Void)? = nil
 
     @State private var theme: RouteMapTheme = .standard
-    @State private var camera: MapCameraPosition = .automatic
+    @State private var recenter = 0
+    @AppStorage("repulse.trails") private var trails = true
 
     private var allPoints: [OutdoorTracking.Point] { route.allPoints }
-    private var kmMarkers: [(km: Int, coordinate: CLLocationCoordinate2D)] {
-        showKmPins ? route.kilometerMarkers() : []
-    }
 
     var body: some View {
-        ZStack(alignment: .topTrailing) {
-            Map(position: $camera) {
-                if followUser {
-                    UserAnnotation()
-                }
-                // Dark outer glow + bright REPULSE mint trail polyline (Strava-style readability on maps & satellite)
-                ForEach(Array(route.segments.enumerated()), id: \.offset) { _, segment in
-                    if segment.count > 1 {
-                        let coords = segment.map(\.coordinate)
-                        MapPolyline(coordinates: coords)
-                            .stroke(.black.opacity(0.65), style: StrokeStyle(lineWidth: 9, lineCap: .round, lineJoin: .round))
-                        MapPolyline(coordinates: coords)
-                            .stroke(Palette.mint, style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
-                    }
-                }
-                // Start pin
-                if let first = allPoints.first {
-                    Annotation("Start", coordinate: first.coordinate) {
-                        ZStack {
-                            Circle().fill(.white).frame(width: 18, height: 18)
-                            Circle().fill(Palette.mint).frame(width: 12, height: 12)
-                        }
-                        .shadow(color: .black.opacity(0.5), radius: 3)
-                    }
-                }
-                // Kilometer milestone pins
-                ForEach(kmMarkers, id: \.km) { marker in
-                    Annotation("\(marker.km) km", coordinate: marker.coordinate) {
-                        Text("\(marker.km)")
-                            .font(.system(size: 10, weight: .black, design: .rounded))
-                            .foregroundStyle(.black)
-                            .frame(width: 22, height: 22)
-                            .background(.white, in: Circle())
-                            .overlay(Circle().stroke(Palette.mint, lineWidth: 2))
-                            .shadow(color: .black.opacity(0.45), radius: 2)
-                    }
-                }
-                // Live position beacon OR Finish flag
-                if let liveCoord = liveCoordinate ?? (followUser ? allPoints.last?.coordinate : nil) {
-                    Annotation("Now", coordinate: liveCoord) {
-                        ZStack {
-                            Circle().fill(Palette.mint.opacity(0.28)).frame(width: 30, height: 30)
-                            Circle().fill(.white).frame(width: 16, height: 16)
-                            Circle().fill(Palette.mint).frame(width: 10, height: 10)
-                        }
-                    }
-                } else if allPoints.count >= 2, let last = allPoints.last {
-                    Annotation("Finish", coordinate: last.coordinate) {
-                        Image(systemName: "flag.checkered")
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(.white)
-                            .frame(width: 26, height: 26)
-                            .background(Palette.coral, in: Circle())
-                            .overlay(Circle().stroke(.white, lineWidth: 2))
-                            .shadow(color: .black.opacity(0.5), radius: 3)
-                    }
-                }
-            }
-            .mapStyle(theme.mapStyle)
-            .mapControls {
-                MapCompass()
-                MapScaleView()
-            }
-            .frame(height: height)
-            .clipShape(RoundedRectangle(cornerRadius: 20))
-            .overlay(RoundedRectangle(cornerRadius: 20).stroke(Palette.outlineVariant, lineWidth: 1))
-            .onAppear { resetCamera() }
-            .onChange(of: allPoints.count) { _, _ in
-                if followUser { recenterLive() }
-            }
+        VStack(alignment: .leading, spacing: 4) {
+            ZStack(alignment: .topTrailing) {
+                TrailMapView(
+                    segments: route.segments.map { $0.map(\.coordinate) },
+                    planned: planned?.points.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) } ?? [],
+                    kmPins: showKmPins ? route.kilometerMarkers().map { ($0.km, $0.coordinate) } : [],
+                    live: liveCoordinate ?? (followUser ? allPoints.last?.coordinate : nil),
+                    follow: followUser,
+                    trails: trails,
+                    satellite: theme == .hybrid,
+                    recenter: recenter
+                )
+                .frame(height: height)
+                .clipShape(RoundedRectangle(cornerRadius: 20))
+                .overlay(RoundedRectangle(cornerRadius: 20).stroke(Palette.outlineVariant, lineWidth: 1))
 
-            // Floating Map / Satellite + Recenter + Expand controls
-            VStack(spacing: 8) {
-                Button {
-                    theme = (theme == .standard) ? .hybrid : .standard
-                } label: {
-                    Image(systemName: theme == .standard ? "globe.americas.fill" : "map.fill")
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 36, height: 36)
-                        .background(.black.opacity(0.72), in: Circle())
-                        .overlay(Circle().stroke(Color.white.opacity(0.2), lineWidth: 1))
-                }
-                .accessibilityLabel("Switch map style")
-
-                Button {
-                    if followUser { recenterLive() } else { resetCamera() }
-                } label: {
-                    Image(systemName: followUser ? "location.fill" : "scope")
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(Palette.mint)
-                        .frame(width: 36, height: 36)
-                        .background(.black.opacity(0.72), in: Circle())
-                        .overlay(Circle().stroke(Color.white.opacity(0.2), lineWidth: 1))
-                }
-                .accessibilityLabel("Recenter map")
-
-                if let onExpand {
-                    Button(action: onExpand) {
-                        Image(systemName: "arrow.up.left.and.arrow.down.right")
-                            .font(.system(size: 13, weight: .bold))
-                            .foregroundStyle(.white)
-                            .frame(width: 36, height: 36)
-                            .background(.black.opacity(0.72), in: Circle())
-                            .overlay(Circle().stroke(Color.white.opacity(0.2), lineWidth: 1))
+                VStack(spacing: 8) {
+                    mapButton(theme == .standard ? "globe.americas.fill" : "map.fill", .white, "Switch map style") {
+                        theme = (theme == .standard) ? .hybrid : .standard
                     }
-                    .accessibilityLabel("Expand map")
+                    mapButton("figure.hiking", trails ? Palette.mint : .white, trails ? "Hide trails" : "Show trails") {
+                        trails.toggle()
+                    }
+                    mapButton(followUser ? "location.fill" : "scope", Palette.mint, "Recenter map") { recenter += 1 }
+                    if let onExpand {
+                        mapButton("arrow.up.left.and.arrow.down.right", .white, "Expand map", action: onExpand)
+                    }
                 }
+                .padding(10)
             }
-            .padding(10)
+            if trails {
+                Text(TrailMapView.credit)
+                    .font(.caption2)
+                    .foregroundStyle(Palette.muted)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
         }
     }
 
-    private func resetCamera() {
-        if followUser {
-            recenterLive()
-        } else if let region = route.boundingRegion() {
-            camera = .region(region)
-        } else {
-            camera = .automatic
+    private func mapButton(_ symbol: String, _ color: Color, _ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 14, weight: .bold))
+                .foregroundStyle(color)
+                .frame(width: 36, height: 36)
+                .background(.black.opacity(0.72), in: Circle())
+                .overlay(Circle().stroke(Color.white.opacity(0.2), lineWidth: 1))
+        }
+        .accessibilityLabel(label)
+    }
+}
+
+/// MKMapView, because SwiftUI's Map can't show a tile layer (the Waymarked Trails hiking routes).
+struct TrailMapView: UIViewRepresentable {
+    static let tiles = "https://tile.waymarkedtrails.org/hiking/{z}/{x}/{y}.png"
+    static let credit = "Trails © waymarkedtrails.org · map data © OpenStreetMap contributors"
+
+    let segments: [[CLLocationCoordinate2D]]
+    let planned: [CLLocationCoordinate2D]
+    let kmPins: [(Int, CLLocationCoordinate2D)]
+    let live: CLLocationCoordinate2D?
+    let follow: Bool
+    let trails: Bool
+    let satellite: Bool
+    let recenter: Int
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> MKMapView {
+        let map = MKMapView()
+        map.delegate = context.coordinator
+        map.showsCompass = true
+        map.showsScale = true
+        map.pointOfInterestFilter = .excludingAll
+        return map
+    }
+
+    func updateUIView(_ map: MKMapView, context: Context) {
+        let c = context.coordinator
+        map.mapType = satellite ? .hybrid : .standard
+
+        // The trails layer is added once (re-adding it on every fix makes it flicker).
+        if trails, c.tiles == nil {
+            let tiles = MKTileOverlay(urlTemplate: Self.tiles)
+            tiles.canReplaceMapContent = false
+            tiles.maximumZ = 18
+            map.insertOverlay(tiles, at: 0, level: .aboveRoads)
+            c.tiles = tiles
+        } else if !trails, let tiles = c.tiles {
+            map.removeOverlay(tiles)
+            c.tiles = nil
+        }
+        let shape = "\(segments.map(\.count))|\(planned.count)|\(planned.first?.latitude ?? 0)"
+        if shape != c.shape {
+            c.shape = shape
+            map.removeOverlays(map.overlays.filter { $0 is Line })
+            if planned.count > 1 {
+                map.addOverlay(Line(planned, .plannedEdge), level: .aboveRoads)
+                map.addOverlay(Line(planned, .planned), level: .aboveRoads)
+            }
+            for seg in segments where seg.count > 1 {
+                map.addOverlay(Line(seg, .trackEdge), level: .aboveRoads)
+                map.addOverlay(Line(seg, .track), level: .aboveRoads)
+            }
+        }
+
+        var pins: [Pin] = []
+        if let first = segments.first(where: { !$0.isEmpty })?.first { pins.append(Pin(first, .start)) }
+        for (km, at) in kmPins { pins.append(Pin(at, .km(km))) }
+        if let live { pins.append(Pin(live, .now)) }
+        else if let last = segments.last(where: { !$0.isEmpty })?.last, segments.joined().count >= 2 { pins.append(Pin(last, .finish)) }
+        let pinKey = pins.map(\.key).joined(separator: ";")
+        if pinKey != c.pinKey {
+            c.pinKey = pinKey
+            map.removeAnnotations(map.annotations)
+            map.addAnnotations(pins)
+        }
+
+        let all = segments.joined() + planned
+        if c.recenter != recenter || !c.placed {
+            let first = !c.placed
+            c.recenter = recenter
+            c.placed = true
+            c.userMoved = false
+            if follow, let live {
+                map.setRegion(MKCoordinateRegion(center: live, latitudinalMeters: 400, longitudinalMeters: 400), animated: !first)
+            } else if follow, all.isEmpty {
+                map.setUserTrackingMode(.follow, animated: false)
+            } else if !all.isEmpty {
+                fit(map, all, animated: !first)
+            } else {
+                c.placed = false
+            }
+        } else if follow, let live, !c.userMoved,
+                  c.lastLive.map({ $0.latitude != live.latitude || $0.longitude != live.longitude }) ?? true {
+            map.setCenter(live, animated: true)
+        }
+        c.lastLive = live
+    }
+
+    private func fit(_ map: MKMapView, _ coords: [CLLocationCoordinate2D], animated: Bool) {
+        var rect = MKMapRect.null
+        for p in coords {
+            let mp = MKMapPoint(p)
+            rect = rect.union(MKMapRect(x: mp.x, y: mp.y, width: 1, height: 1))
+        }
+        let minSide = 300 * MKMapPointsPerMeterAtLatitude(coords[0].latitude)
+        if rect.width < minSide { rect = rect.insetBy(dx: (rect.width - minSide) / 2, dy: 0) }
+        if rect.height < minSide { rect = rect.insetBy(dx: 0, dy: (rect.height - minSide) / 2) }
+        map.setVisibleMapRect(rect, edgePadding: UIEdgeInsets(top: 36, left: 28, bottom: 36, right: 60), animated: animated)
+    }
+
+    enum Style { case track, trackEdge, planned, plannedEdge }
+
+    final class Line: MKPolyline {
+        var style: Style = .track
+        convenience init(_ coords: [CLLocationCoordinate2D], _ style: Style) {
+            self.init(coordinates: coords, count: coords.count)
+            self.style = style
         }
     }
 
-    private func recenterLive() {
-        if let c = liveCoordinate ?? allPoints.last?.coordinate {
-            camera = .region(MKCoordinateRegion(center: c, span: MKCoordinateSpan(latitudeDelta: 0.005, longitudeDelta: 0.005)))
-        } else {
-            camera = .userLocation(fallback: .automatic)
+    enum PinKind { case start, km(Int), now, finish }
+
+    final class Pin: NSObject, MKAnnotation {
+        let coordinate: CLLocationCoordinate2D
+        let kind: PinKind
+        init(_ c: CLLocationCoordinate2D, _ kind: PinKind) { coordinate = c; self.kind = kind }
+        var key: String { "\(kind)@\(coordinate.latitude),\(coordinate.longitude)" }
+    }
+
+    final class Coordinator: NSObject, MKMapViewDelegate {
+        var shape = ""
+        var pinKey = ""
+        var tiles: MKTileOverlay?
+        var recenter = 0
+        var placed = false
+        var userMoved = false
+        var lastLive: CLLocationCoordinate2D?
+
+        func mapView(_ mapView: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
+            if let tiles = overlay as? MKTileOverlay { return MKTileOverlayRenderer(tileOverlay: tiles) }
+            guard let line = overlay as? Line else { return MKOverlayRenderer(overlay: overlay) }
+            let r = MKPolylineRenderer(polyline: line)
+            r.lineCap = .round
+            r.lineJoin = .round
+            switch line.style {
+            case .plannedEdge: r.strokeColor = UIColor.black.withAlphaComponent(0.55); r.lineWidth = 9
+            case .planned: r.strokeColor = .white; r.lineWidth = 5
+            case .trackEdge: r.strokeColor = UIColor.black.withAlphaComponent(0.65); r.lineWidth = 9
+            case .track: r.strokeColor = UIColor(Palette.mint); r.lineWidth = 5
+            }
+            return r
+        }
+
+        func mapView(_ mapView: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
+            guard let pin = annotation as? Pin else { return nil }
+            let v = MKAnnotationView(annotation: pin, reuseIdentifier: nil)
+            v.image = Self.image(for: pin.kind)
+            v.accessibilityLabel = switch pin.kind {
+            case .start: "Start"
+            case .km(let n): "\(n) km"
+            case .now: "You are here"
+            case .finish: "Finish"
+            }
+            return v
+        }
+
+        /// The person panned or zoomed: stop pulling the map back to the live dot until Recenter.
+        func mapView(_ mapView: MKMapView, regionWillChangeAnimated animated: Bool) {
+            let touching = mapView.subviews.first?.gestureRecognizers?.contains { $0.state == .began || $0.state == .changed } ?? false
+            if touching { userMoved = true }
+        }
+
+        static func image(for kind: PinKind) -> UIImage {
+            let mint = UIColor(Palette.mint)
+            switch kind {
+            case .start:
+                return circles(18, [(.white, 18), (mint, 12)])
+            case .now:
+                return circles(30, [(mint.withAlphaComponent(0.28), 30), (.white, 16), (mint, 10)])
+            case .km(let n):
+                return UIGraphicsImageRenderer(size: CGSize(width: 24, height: 24)).image { _ in
+                    let r = CGRect(x: 1, y: 1, width: 22, height: 22)
+                    UIColor.white.setFill(); UIBezierPath(ovalIn: r).fill()
+                    mint.setStroke(); let p = UIBezierPath(ovalIn: r); p.lineWidth = 2; p.stroke()
+                    let text = "\(n)" as NSString
+                    let attrs: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 10, weight: .black), .foregroundColor: UIColor.black]
+                    let s = text.size(withAttributes: attrs)
+                    text.draw(at: CGPoint(x: 12 - s.width / 2, y: 12 - s.height / 2), withAttributes: attrs)
+                }
+            case .finish:
+                return UIGraphicsImageRenderer(size: CGSize(width: 28, height: 28)).image { _ in
+                    UIColor.white.setFill(); UIBezierPath(ovalIn: CGRect(x: 0, y: 0, width: 28, height: 28)).fill()
+                    UIColor(Palette.coral).setFill(); UIBezierPath(ovalIn: CGRect(x: 2, y: 2, width: 24, height: 24)).fill()
+                    let flag = UIImage(systemName: "flag.checkered", withConfiguration: UIImage.SymbolConfiguration(pointSize: 11, weight: .bold))?
+                        .withTintColor(.white, renderingMode: .alwaysOriginal)
+                    flag?.draw(in: CGRect(x: 7, y: 7, width: 14, height: 14))
+                }
+            }
+        }
+
+        private static func circles(_ size: CGFloat, _ rings: [(UIColor, CGFloat)]) -> UIImage {
+            UIGraphicsImageRenderer(size: CGSize(width: size, height: size)).image { _ in
+                for (color, d) in rings {
+                    color.setFill()
+                    UIBezierPath(ovalIn: CGRect(x: (size - d) / 2, y: (size - d) / 2, width: d, height: d)).fill()
+                }
+            }
         }
     }
 }
@@ -542,6 +666,7 @@ struct FullScreenRouteMapSheet: View {
     let route: OutdoorTracking.Route
     var liveCoordinate: CLLocationCoordinate2D? = nil
     var followUser: Bool = false
+    var planned: SavedRoute? = nil
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -552,7 +677,8 @@ struct FullScreenRouteMapSheet: View {
                     liveCoordinate: liveCoordinate,
                     showKmPins: true,
                     followUser: followUser,
-                    height: geo.size.height
+                    height: geo.size.height,
+                    planned: planned
                 )
                 .ignoresSafeArea(edges: .bottom)
             }
@@ -669,6 +795,7 @@ struct LiveOutdoorRouteView: View {
     var overrideElevationM: Int? = nil
 
     @State private var expandedMap = false
+    @ObservedObject private var routes = WorkoutStore.shared.savedRoutes
 
     var body: some View {
         let route = overrideRoute ?? tracker.liveRoute
@@ -698,12 +825,15 @@ struct LiveOutdoorRouteView: View {
                     }
                 }
 
+                FollowBanner(lib: routes)
+
                 StravaRouteMap(
                     route: route,
                     liveCoordinate: overrideRoute != nil ? route.allPoints.last?.coordinate : tracker.lastFixCoordinate,
                     showKmPins: true,
                     followUser: true,
-                    height: 280
+                    height: 280,
+                    planned: routes.following
                 ) {
                     expandedMap = true
                 }
@@ -746,7 +876,8 @@ struct LiveOutdoorRouteView: View {
                 title: "Live Route",
                 route: route,
                 liveCoordinate: overrideRoute != nil ? route.allPoints.last?.coordinate : tracker.lastFixCoordinate,
-                followUser: true
+                followUser: true,
+                planned: routes.following
             )
         }
     }

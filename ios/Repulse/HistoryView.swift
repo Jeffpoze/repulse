@@ -941,6 +941,7 @@ struct SessionDetailScreen: View {
                 // Outdoor Route + Summary
                 if let route, route.allPoints.count >= 2 {
                     OutdoorRouteDetailCard(title: d.title, cardKind: d.cardKind, route: route)
+                    WorkoutRouteSection(lib: store.savedRoutes, sessionId: sessionId, cardKind: d.cardKind, title: d.title, track: route)
                 }
                 if !d.outdoorKind.isEmpty {
                     Panel {

@@ -803,6 +803,18 @@ class RepulseApp(storedJson: String?, private val persist: (String) -> Unit) {
         return routeGpx(name, mapped)
     }
 
+    /** Saves a finished outdoor workout's GPS track as a route to follow (null when under 200 m). */
+    fun makeSavedRoute(id: String, name: String, cardKind: String, sessionId: String, points: List<RoutePointInput>, nowMs: Long): app.repulse.core.activity.SavedRoute? =
+        app.repulse.core.activity.SavedRoutes.fromWorkout(id, name, cardKind.uppercase(), sessionId, points.toRoutePoints(), nowMs)
+
+    /** The time [sessionId] took to complete [route], or null when it didn't complete it. */
+    fun routeEffort(route: app.repulse.core.activity.SavedRoute, sessionId: String, points: List<RoutePointInput>): app.repulse.core.activity.RouteEffort? =
+        app.repulse.core.activity.SavedRoutes.matchEffort(route, sessionId, points.toRoutePoints())
+
+    private fun List<RoutePointInput>.toRoutePoints() = map {
+        RoutePoint(it.epochMs, it.latitude, it.longitude, it.accuracyM, it.altitudeM.takeIf { a -> a.isFinite() && a > -1000.0 })
+    }
+
     internal fun command(c: WorkoutCommand): String? = runBlocking {
         val s = active() ?: return@runBlocking "No workout is open"
         (controller.dispatch(s.id, c) as? Outcome.Rejected)?.error?.message()

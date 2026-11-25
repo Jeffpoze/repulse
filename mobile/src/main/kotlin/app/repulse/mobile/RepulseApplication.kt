@@ -122,7 +122,13 @@ class AppContainer(context: Context) {
     val active: StateFlow<WorkoutSession?> = controller.active.stateIn(scope, SharingStarted.Eagerly, null)
     /** GPS routes of outdoor workouts (recorded here or synced from the watch). */
     val routes = app.repulse.core.database.RoomRouteRepository(database)
-    val cardio = CardioTracking(appContext, active, controller, clock) { id, point -> scope.launch { routes.add(id, listOf(point)) } }
+    val cardio = CardioTracking(appContext, active, controller, clock) { id, point ->
+        scope.launch { routes.add(id, listOf(point)) }
+        routeLibrary.onFix(id, point)
+    }
+
+    /** Saved routes you can follow, with off-route alerts and route bests. */
+    internal val routeLibrary by lazy { RouteLibrary(appContext, this) }
     private val journalStore = JournalStore(database)
     internal val journal = NutriJournalSync(appContext, journalStore, sessions, heartRates, cardio, measuredCalories)
     val exercises: StateFlow<List<Exercise>> = catalog.observeExercises().stateIn(scope, SharingStarted.Eagerly, emptyList())
@@ -194,6 +200,14 @@ class AppContainer(context: Context) {
 
     init {
         scope.launch { Seeder.ensureSeeded(database) }
+        // Stop following a route when the outdoor workout that used it ends.
+        scope.launch {
+            var hadWorkout = false
+            active.collect { s ->
+                if (s == null && hadWorkout) routeLibrary.workoutEnded()
+                hadWorkout = s != null
+            }
+        }
         // Celebrate badges earned by a workout that wasn't there before (not on the first load).
         scope.launch {
             var known: Set<app.repulse.core.model.SessionId>? = null
