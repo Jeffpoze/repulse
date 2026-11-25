@@ -145,28 +145,30 @@ struct MetricRow: View {
 struct WorkoutBadge: View {
     let glyph: WatchGlyph
     let color: Color
-    /// The figure moves while the workout runs (walking, push-ups, pedalling), like Workout's.
+    /// The figure moves while the workout runs (walking, running, cycling, pressing), like Workout's.
     var animated = false
     @Environment(\.isLuminanceReduced) private var aod
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !animated || aod)) { ctx in
             let t = ctx.date.timeIntervalSinceReferenceDate
-            WatchGlyphIcon(glyph: glyph, color: color, size: 22, phase: animated && !aod ? (t / Self.period(glyph)).truncatingRemainder(dividingBy: 1) : 0)
+            let raw = (t / Self.period(glyph)).truncatingRemainder(dividingBy: 1)
+            let p = raw == 0 ? 0.0001 : raw
+            WatchGlyphIcon(glyph: glyph, color: color, size: 25, phase: animated && !aod ? p : 0)
         }
-        .frame(width: 34, height: 34)
-        .background(color.opacity(0.22), in: Circle())
+        .frame(width: 36, height: 36)
+        .background(color.opacity(0.20), in: Circle())
     }
 
-    /// Seconds per movement: a walking stride, a running stride, a push-up, a pedal turn…
+    /// Seconds per movement: a walking stride, a running stride, a pedal turn, a press rep…
     static func period(_ g: WatchGlyph) -> Double {
         switch g {
-        case .walk: 1.1
-        case .run: 0.6
-        case .cycle: 0.8
-        case .pushUp, .wallPushUp: 1.6
-        case .machine: 1.8
-        default: 1.4
+        case .walk: 1.05
+        case .run: 0.68
+        case .cycle: 0.85
+        case .pushUp, .wallPushUp: 1.55
+        case .machine: 1.75
+        default: 1.35
         }
     }
 }
@@ -185,70 +187,205 @@ struct WatchGlyphIcon: View {
     let glyph: WatchGlyph
     var color: Color = WatchPalette.mint
     var size: CGFloat = 24
-    /// 0…1 through one movement cycle (walking stride, push-up, pedal turn). 0 is the still pose.
+    /// 0…1 through one movement cycle (walking stride, running stride, pedal turn, press). 0 is the still pose.
     var phase: Double = 0
 
     var body: some View {
         Canvas { ctx, s in
             let u = min(s.width, s.height) / 24
-            let stroke = StrokeStyle(lineWidth: 2.4 * u, lineCap: .round, lineJoin: .round)
-            func line(_ x1: CGFloat, _ y1: CGFloat, _ x2: CGFloat, _ y2: CGFloat) {
-                var p = Path(); p.move(to: CGPoint(x: x1 * u, y: y1 * u)); p.addLine(to: CGPoint(x: x2 * u, y: y2 * u))
-                ctx.stroke(p, with: .color(color), style: stroke)
+            let stroke = StrokeStyle(lineWidth: 2.3 * u, lineCap: .round, lineJoin: .round)
+            let limbStroke = StrokeStyle(lineWidth: 2.25 * u, lineCap: .round, lineJoin: .round)
+            let armStroke = StrokeStyle(lineWidth: 1.95 * u, lineCap: .round, lineJoin: .round)
+            let torsoStroke = StrokeStyle(lineWidth: 3.7 * u, lineCap: .round, lineJoin: .round)
+
+            func seg(_ a: CGPoint, _ b: CGPoint, style: StrokeStyle = stroke, tint: Color? = nil) {
+                var p = Path()
+                p.move(to: CGPoint(x: a.x * u, y: a.y * u))
+                p.addLine(to: CGPoint(x: b.x * u, y: b.y * u))
+                ctx.stroke(p, with: .color(tint ?? color), style: style)
             }
-            func head(_ x: CGFloat, _ y: CGFloat, _ r: CGFloat = 2.2) {
+            func line(_ x1: CGFloat, _ y1: CGFloat, _ x2: CGFloat, _ y2: CGFloat) {
+                seg(CGPoint(x: x1, y: y1), CGPoint(x: x2, y: y2))
+            }
+            func head(_ x: CGFloat, _ y: CGFloat, _ r: CGFloat = 2.15) {
                 ctx.fill(Path(ellipseIn: CGRect(x: (x - r) * u, y: (y - r) * u, width: 2 * r * u, height: 2 * r * u)), with: .color(color))
             }
-            /// A short line behind the figure that slides back and fades into a dot each step.
-            func streak(hipY: CGFloat, offset: Double = 0) {
+            /// Step point along a bone where 0 deg points straight down (+y) and +deg swings right (+x).
+            func bone(from origin: CGPoint, length: CGFloat, deg: CGFloat) -> CGPoint {
+                let rad = deg * .pi / 180
+                return CGPoint(x: origin.x + length * sin(rad), y: origin.y + length * cos(rad))
+            }
+            /// Exact 2-bone analytical IK bending the knee forward (+x) and upward (-y) for cycling.
+            func solveKnee(hip: CGPoint, pedal: CGPoint, thigh: CGFloat, shin: CGFloat) -> CGPoint {
+                let dx = pedal.x - hip.x
+                let dy = pedal.y - hip.y
+                let dist = min(max(hypot(dx, dy), abs(thigh - shin) + 0.05), thigh + shin - 0.05)
+                let cosA = max(-1, min(1, (thigh * thigh + dist * dist - shin * shin) / (2 * thigh * dist)))
+                let angle = atan2(dy, dx) - acos(cosA)
+                return CGPoint(x: hip.x + thigh * cos(angle), y: hip.y + thigh * sin(angle))
+            }
+            /// Apple Workout's trailing horizontal speed dash on the left that slides back and shrinks to a dot.
+            func motionDash(y: CGFloat, startX: CGFloat = 7.6, travel: CGFloat = 3.8, maxLen: CGFloat = 3.0, offset: Double = 0) {
                 let p = CGFloat((phase * 2 + offset).truncatingRemainder(dividingBy: 1))
-                let x = 8.5 - 5 * p, len = 3.5 * (1 - p)
-                var path = Path(); path.move(to: CGPoint(x: (x - len) * u, y: hipY * u)); path.addLine(to: CGPoint(x: x * u, y: hipY * u))
-                ctx.stroke(path, with: .color(color.opacity(Double(1 - p))), style: StrokeStyle(lineWidth: 1.8 * u, lineCap: .round))
+                let rightX = startX - travel * p
+                let len = max(0.35, maxLen * (1 - p * 0.88))
+                let alpha = Double(max(0.15, 1 - p * 0.85))
+                seg(
+                    CGPoint(x: rightX - len, y: y),
+                    CGPoint(x: rightX, y: y),
+                    style: StrokeStyle(lineWidth: 1.75 * u, lineCap: .round),
+                    tint: color.opacity(alpha)
+                )
             }
-            // swing: -1…1 back and forth; dip: 0 (up) … 1 (down) … 0.
-            // Standing still, the walker and runner show a mid-stride pose (legs together reads as an "i").
-            let pose = phase == 0 && (glyph == .walk || glyph == .run) ? 0.25 : phase
-            let swing = CGFloat(sin(pose * 2 * .pi))
-            let dip = CGFloat((1 - cos(pose * 2 * .pi)) / 2)
-            // The walker and runner face left so the motion streak trails behind them on the right.
-            if glyph == .walk || glyph == .run {
-                ctx.translateBy(x: s.width, y: 0)
-                ctx.scaleBy(x: -1, y: 1)
-            }
+
+            let dip = CGFloat((1 - cos(phase * 2 * .pi)) / 2)
+
             switch glyph {
             case .walk:
-                // Like Workout's walker: legs scissor from together to a full stride (twice per
-                // cycle), arms swing opposite, a slight bob, and a motion streak behind the hips.
-                let step = CGFloat(abs(sin(pose * 2 * .pi)))
-                let bob = 0.6 * step
-                let bold = StrokeStyle(lineWidth: 3 * u, lineCap: .round, lineJoin: .round)
-                func thick(_ x1: CGFloat, _ y1: CGFloat, _ x2: CGFloat, _ y2: CGFloat) {
-                    var p = Path(); p.move(to: CGPoint(x: x1 * u, y: y1 * u)); p.addLine(to: CGPoint(x: x2 * u, y: y2 * u))
-                    ctx.stroke(p, with: .color(color), style: bold)
+                // Exact Apple Watch Outdoor Walk silhouette: facing RIGHT, bold capsule torso,
+                // articulated 2-segment arms & legs with knee/elbow bend, subtle bob, and trailing left speed dash.
+                let pose = phase == 0 ? 0.23 : phase
+                let theta = pose * 2 * .pi
+                let bob = CGFloat(0.55 * abs(sin(theta)))
+                let shoulder = CGPoint(x: 12.6, y: 8.3 - bob)
+                let hip = CGPoint(x: 11.9, y: 13.2 - bob)
+
+                func drawWalkLeg(angle: Double, tint: Color) {
+                    let s = CGFloat(sin(angle)), c = CGFloat(cos(angle))
+                    let thighDeg = 27 * s
+                    let kneeBend = 26 * max(0, c) + 10 * max(0, -s)
+                    let knee = bone(from: hip, length: 4.1, deg: thighDeg)
+                    let ankle = bone(from: knee, length: 4.1, deg: thighDeg - kneeBend)
+                    seg(hip, knee, style: limbStroke, tint: tint)
+                    seg(knee, ankle, style: limbStroke, tint: tint)
                 }
-                head(13.5, 4.3 - bob, 2.4)
-                thick(13, 8.5 - bob, 12, 13.8 - bob)
-                thick(12.8, 10 - bob, 12.8 + 3.2 * swing, 13 - bob); thick(12.8, 10 - bob, 12.8 - 3.2 * swing, 13 - bob)
-                thick(12, 13.8 - bob, 12 + 3.6 * swing, 20); thick(12, 13.8 - bob, 12 - 3.6 * swing, 20)
-                if phase != 0 { streak(hipY: 13 - bob) }
+                func drawWalkArm(angle: Double, tint: Color) {
+                    let s = CGFloat(sin(angle))
+                    let upperDeg = 28 * s
+                    let elbowBend = 18 + 20 * max(0, s)
+                    let elbow = bone(from: shoulder, length: 2.75, deg: upperDeg)
+                    let hand = bone(from: elbow, length: 2.55, deg: upperDeg + elbowBend)
+                    seg(shoulder, elbow, style: armStroke, tint: tint)
+                    seg(elbow, hand, style: armStroke, tint: tint)
+                }
+
+                if phase != 0 { motionDash(y: 14.3 - bob * 0.4) }
+                // Back limbs (subtly dimmed for clean silhouette separation when crossing)
+                drawWalkArm(angle: theta, tint: color.opacity(0.68))
+                drawWalkLeg(angle: theta + .pi, tint: color.opacity(0.68))
+                // Head & chunky torso
+                head(13.2, 4.4 - bob, 2.15)
+                seg(shoulder, hip, style: torsoStroke)
+                // Front limbs
+                drawWalkLeg(angle: theta, tint: color)
+                drawWalkArm(angle: theta + .pi, tint: color)
+
             case .run:
-                let bob = 0.8 * abs(swing)
-                if phase != 0 { streak(hipY: 12.5 - bob); streak(hipY: 9.5 - bob, offset: 0.5) }
-                head(15, 4.5 - bob); line(13.5, 8.5 - bob, 10.5, 13.5 - bob)
-                line(13, 10 - bob, 13 + 4 * swing, 11.5 - bob); line(13, 10 - bob, 13 - 4 * swing, 9.5 - bob)
-                let kneeA = CGPoint(x: 10.5 + 4.5 * swing, y: 16.5), kneeB = CGPoint(x: 10.5 - 4.5 * swing, y: 16.5)
-                line(10.5, 13.5 - bob, kneeA.x, kneeA.y); line(kneeA.x, kneeA.y, kneeA.x - 2, 20.5)
-                line(10.5, 13.5 - bob, kneeB.x, kneeB.y); line(kneeB.x, kneeB.y, kneeB.x - 2, 20.5)
-            case .cycle:
-                func w(_ cx: CGFloat) { ctx.stroke(Path(ellipseIn: CGRect(x: (cx - 3.6) * u, y: 12.9 * u, width: 7.2 * u, height: 7.2 * u)), with: .color(color), style: stroke) }
-                w(6.5); w(17.5); line(6.5, 16.5, 11.5, 10); line(11.5, 10, 15.5, 10); line(15.5, 10, 17.5, 16.5); line(11.5, 10, 13, 16.5)
-                if phase != 0 {
-                    // Pedals turning around the crank.
-                    let a = phase * 2 * .pi
-                    let dx = CGFloat(cos(a)) * 2.6, dy = CGFloat(sin(a)) * 2.6
-                    line(13 - dx, 16.5 - dy, 13 + dx, 16.5 + dy)
+                // Apple Watch Outdoor Run: dynamic forward lean, high-knee stride, 90° pumping arms, dual speed dashes.
+                let pose = phase == 0 ? 0.24 : phase
+                let theta = pose * 2 * .pi
+                let bob = CGFloat(1.1 * pow(abs(sin(theta)), 1.4))
+                let shoulder = CGPoint(x: 13.5, y: 8.2 - bob)
+                let hip = CGPoint(x: 11.1, y: 13.0 - bob)
+
+                func drawRunLeg(angle: Double, tint: Color) {
+                    let s = CGFloat(sin(angle)), c = CGFloat(cos(angle))
+                    let thighDeg = 46 * s + 8
+                    let kneeBend = 12 + 56 * max(0, c) + 28 * max(0, -s)
+                    let knee = bone(from: hip, length: 4.2, deg: thighDeg)
+                    let ankle = bone(from: knee, length: 4.0, deg: thighDeg - kneeBend)
+                    seg(hip, knee, style: limbStroke, tint: tint)
+                    seg(knee, ankle, style: limbStroke, tint: tint)
                 }
+                func drawRunArm(angle: Double, tint: Color) {
+                    let s = CGFloat(sin(angle))
+                    let upperDeg = 44 * s - 6
+                    let elbowBend = 74 + 20 * max(0, s)
+                    let elbow = bone(from: shoulder, length: 2.8, deg: upperDeg)
+                    let hand = bone(from: elbow, length: 2.6, deg: upperDeg + elbowBend)
+                    seg(shoulder, elbow, style: armStroke, tint: tint)
+                    seg(elbow, hand, style: armStroke, tint: tint)
+                }
+
+                if phase != 0 {
+                    motionDash(y: 13.8 - bob * 0.4, startX: 7.4, travel: 4.2, maxLen: 3.4, offset: 0)
+                    motionDash(y: 9.4 - bob * 0.4, startX: 8.4, travel: 4.0, maxLen: 2.8, offset: 0.5)
+                }
+                drawRunArm(angle: theta, tint: color.opacity(0.65))
+                drawRunLeg(angle: theta + .pi, tint: color.opacity(0.65))
+                head(14.5, 4.4 - bob, 2.1)
+                seg(shoulder, hip, style: torsoStroke)
+                drawRunLeg(angle: theta, tint: color)
+                drawRunArm(angle: theta + .pi, tint: color)
+
+            case .cycle:
+                // Apple Watch Outdoor Cycle: rider leaning over handlebars with real 2-bone IK pedaling legs & spinning wheels.
+                let pose = phase == 0 ? 0.12 : phase
+                let crankAngle = CGFloat(pose * 2 * .pi)
+                let wheelAngle = CGFloat(pose * 4 * .pi)
+                let rearHub = CGPoint(x: 6.2, y: 16.9)
+                let frontHub = CGPoint(x: 17.8, y: 16.9)
+                let crank = CGPoint(x: 11.4, y: 16.9)
+                let wheelR: CGFloat = 3.55
+                let bikeStroke = StrokeStyle(lineWidth: 1.75 * u, lineCap: .round, lineJoin: .round)
+                let spokeStroke = StrokeStyle(lineWidth: 1.05 * u, lineCap: .round)
+
+                func drawWheel(center: CGPoint) {
+                    ctx.stroke(
+                        Path(ellipseIn: CGRect(x: (center.x - wheelR) * u, y: (center.y - wheelR) * u, width: 2 * wheelR * u, height: 2 * wheelR * u)),
+                        with: .color(color),
+                        style: bikeStroke
+                    )
+                    let spokeR = wheelR - 0.55
+                    for i in 0..<2 {
+                        let a = wheelAngle + CGFloat(i) * .pi / 2
+                        let dx = cos(a) * spokeR, dy = sin(a) * spokeR
+                        seg(
+                            CGPoint(x: center.x - dx, y: center.y - dy),
+                            CGPoint(x: center.x + dx, y: center.y + dy),
+                            style: spokeStroke,
+                            tint: color.opacity(0.45)
+                        )
+                    }
+                }
+
+                if phase != 0 {
+                    motionDash(y: 12.8, startX: 5.0, travel: 2.8, maxLen: 2.5, offset: 0)
+                }
+
+                // Wheels & sleek frame
+                drawWheel(center: rearHub)
+                drawWheel(center: frontHub)
+                let stem = CGPoint(x: 15.6, y: 11.0)
+                let bar = CGPoint(x: 17.4, y: 10.7)
+                let hip = CGPoint(x: 9.6, y: 11.1)
+                let shoulder = CGPoint(x: 13.7, y: 8.1)
+                seg(rearHub, crank, style: bikeStroke, tint: color.opacity(0.65))
+                seg(frontHub, stem, style: bikeStroke, tint: color.opacity(0.8))
+                seg(stem, bar, style: bikeStroke, tint: color.opacity(0.9))
+
+                // Pedals + 2-bone IK legs
+                let crankR: CGFloat = 2.25
+                let pFront = CGPoint(x: crank.x + cos(crankAngle) * crankR, y: crank.y + sin(crankAngle) * crankR)
+                let pBack = CGPoint(x: crank.x - cos(crankAngle) * crankR, y: crank.y - sin(crankAngle) * crankR)
+
+                let backKnee = solveKnee(hip: hip, pedal: pBack, thigh: 4.35, shin: 4.35)
+                seg(hip, backKnee, style: armStroke, tint: color.opacity(0.55))
+                seg(backKnee, pBack, style: armStroke, tint: color.opacity(0.55))
+
+                // Cyclist torso, head & arms gripping bars
+                head(15.2, 5.1, 2.0)
+                seg(hip, shoulder, style: StrokeStyle(lineWidth: 3.3 * u, lineCap: .round))
+                let elbow = CGPoint(x: 15.0, y: 10.1)
+                seg(shoulder, elbow, style: armStroke)
+                seg(elbow, bar, style: armStroke)
+
+                // Front pedaling leg & crank arm
+                let frontKnee = solveKnee(hip: hip, pedal: pFront, thigh: 4.35, shin: 4.35)
+                seg(hip, frontKnee, style: limbStroke, tint: color)
+                seg(frontKnee, pFront, style: limbStroke, tint: color)
+                seg(crank, pFront, style: spokeStroke, tint: color.opacity(0.75))
+
             case .pushUp:
                 let d = 3 * dip
                 head(18.5, 11.5 + d, 2.0); line(4, 17, 16, 12.5 + d); line(15.5, 13 + d, 15.5, 18.5); line(3, 18.5, 21, 18.5)
@@ -262,8 +399,54 @@ struct WatchGlyphIcon: View {
                 rod.addQuadCurve(to: CGPoint(x: (10.5 + 2.5 * dip) * u, y: (5.5 + 2 * dip) * u), control: CGPoint(x: (6 + 4 * dip) * u, y: 10 * u))
                 ctx.stroke(rod, with: .color(color), style: stroke)
             case .custom:
-                let d = -3 * dip
-                line(4, 12 + d, 20, 12 + d); line(6.5, 8.5 + d, 6.5, 15.5 + d); line(17.5, 8.5 + d, 17.5, 15.5 + d); line(4.5, 9.5 + d, 4.5, 14.5 + d); line(19.5, 9.5 + d, 19.5, 14.5 + d)
+                // Empty / Functional Workout: articulated athlete pressing a barbell smoothly overhead.
+                let pose = phase == 0 ? 0.38 : phase
+                let lift = CGFloat((1 - cos(pose * 2 * .pi)) / 2)
+                let kneeDip = 0.85 * (1 - lift)
+                let headY = 6.8 + kneeDip * 0.55
+                let shoulderY = 10.1 + kneeDip * 0.65
+                let hipY = 14.4 + kneeDip * 0.85
+                let handY = 9.4 + kneeDip * 0.5 - 5.9 * lift
+                let handDX = 4.6 - 0.5 * lift
+                let elbowX = 5.4 - 1.5 * lift
+                let elbowY = 12.1 + kneeDip * 0.5 - 5.5 * lift
+
+                // Planted athletic stance with slight knee drive
+                let lHip = CGPoint(x: 10.9, y: hipY)
+                let rHip = CGPoint(x: 13.1, y: hipY)
+                let lKnee = CGPoint(x: 9.7 - 0.3 * kneeDip, y: 17.5 + kneeDip * 0.35)
+                let rKnee = CGPoint(x: 14.3 + 0.3 * kneeDip, y: 17.5 + kneeDip * 0.35)
+                seg(lHip, lKnee, style: limbStroke); seg(lKnee, CGPoint(x: 9.4, y: 20.6), style: limbStroke)
+                seg(rHip, rKnee, style: limbStroke); seg(rKnee, CGPoint(x: 14.6, y: 20.6), style: limbStroke)
+
+                // Head & torso
+                head(12.0, headY, 1.95)
+                seg(CGPoint(x: 12.0, y: shoulderY), CGPoint(x: 12.0, y: hipY), style: torsoStroke)
+
+                // Articulated pressing arms
+                let lShoulder = CGPoint(x: 9.9, y: shoulderY + 0.3)
+                let rShoulder = CGPoint(x: 14.1, y: shoulderY + 0.3)
+                let lElbow = CGPoint(x: 12.0 - elbowX, y: elbowY)
+                let rElbow = CGPoint(x: 12.0 + elbowX, y: elbowY)
+                let lHand = CGPoint(x: 12.0 - handDX, y: handY)
+                let rHand = CGPoint(x: 12.0 + handDX, y: handY)
+                seg(lShoulder, lElbow, style: armStroke); seg(lElbow, lHand, style: armStroke)
+                seg(rShoulder, rElbow, style: armStroke); seg(rElbow, rHand, style: armStroke)
+
+                // Barbell & twin plates moving with hands
+                let barStroke = StrokeStyle(lineWidth: 1.65 * u, lineCap: .round)
+                let plateStroke = StrokeStyle(lineWidth: 2.1 * u, lineCap: .round)
+                seg(CGPoint(x: 4.2, y: handY), CGPoint(x: 19.8, y: handY), style: barStroke)
+                seg(CGPoint(x: 5.5, y: handY - 2.1), CGPoint(x: 5.5, y: handY + 2.1), style: plateStroke)
+                seg(CGPoint(x: 18.5, y: handY - 2.1), CGPoint(x: 18.5, y: handY + 2.1), style: plateStroke)
+
+                // Subtle peak-rep burst ticks above plates at overhead lockout
+                if phase != 0 && lift > 0.78 {
+                    let alpha = Double((lift - 0.78) / 0.22) * 0.85
+                    let tick = StrokeStyle(lineWidth: 1.3 * u, lineCap: .round)
+                    seg(CGPoint(x: 5.5, y: handY - 3.6), CGPoint(x: 5.5, y: handY - 4.4), style: tick, tint: color.opacity(alpha))
+                    seg(CGPoint(x: 18.5, y: handY - 3.6), CGPoint(x: 18.5, y: handY - 4.4), style: tick, tint: color.opacity(alpha))
+                }
             case .play:
                 var p = Path(); p.move(to: CGPoint(x: 7 * u, y: 5 * u)); p.addLine(to: CGPoint(x: 19 * u, y: 12 * u)); p.addLine(to: CGPoint(x: 7 * u, y: 19 * u)); p.closeSubpath()
                 ctx.fill(p, with: .color(color))

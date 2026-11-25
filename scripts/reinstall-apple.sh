@@ -87,13 +87,13 @@ clear_expiring_profiles() {
 
 build_watch() {
   xcodebuild -project ios/Repulse.xcodeproj -scheme RepulseWatch \
-    -destination "platform=watchOS,id=$WATCH_UDID" -derivedDataPath "$DD" \
+    -destination "generic/platform=watchOS" -derivedDataPath "$DD" \
     DEVELOPMENT_TEAM="$team" -allowProvisioningUpdates build -quiet
 }
 
 build_iphone() {
   xcodebuild -project ios/Repulse.xcodeproj -scheme Repulse \
-    -destination "platform=iOS,id=$IPHONE_UDID" -derivedDataPath "$DD" \
+    -destination "generic/platform=iOS" -derivedDataPath "$DD" \
     DEVELOPMENT_TEAM="$team" -allowProvisioningUpdates build -quiet
 }
 
