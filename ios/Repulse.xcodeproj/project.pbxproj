@@ -26,6 +26,7 @@
 		70D2538440E12FBCA1C32972 /* WatchWorkoutStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3C2A4FBCF19E215B635E758 /* WatchWorkoutStore.swift */; };
 		7747E9736314E5D4181AC38C /* RepulseApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BAE5CF399FB422B20FF280B /* RepulseApp.swift */; };
 		7AD25BEA877C83B1CF279D41 /* SetWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1A33651475DBABDE147C01 /* SetWidgets.swift */; };
+		828353AF576E256D147A5D83 /* PhoneSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB6D8EABE367473704CCCC24 /* PhoneSync.swift */; };
 		841F942C061F46A99DC21BCA /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = D5E5AB4A866A8FC93B5EF017 /* Assets.xcassets */; };
 		87488CC77C8DCAFE32A89305 /* NutriJournalSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72C745E471CDE1DCAE76D6B0 /* NutriJournalSync.swift */; };
 		8E3A9B18038A4CE52C8EE385 /* WatchActionIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2B1223EA0496AD76F5D1CF4 /* WatchActionIntents.swift */; };
@@ -151,6 +152,7 @@
 		CAD526A6DB335634F9773C8B /* Components.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Components.swift; sourceTree = "<group>"; };
 		D5E5AB4A866A8FC93B5EF017 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		D97349D5DF8EB6E46A81196E /* Repulse.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Repulse.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		DB6D8EABE367473704CCCC24 /* PhoneSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneSync.swift; sourceTree = "<group>"; };
 		DF169B01CE6C69DA811A226B /* AppleHealth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleHealth.swift; sourceTree = "<group>"; };
 		E6D46B852ABB52B20D2AAF71 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		E6DDCF6CC4D961B4DC590D48 /* SavedRoutesUI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavedRoutesUI.swift; sourceTree = "<group>"; };
@@ -213,6 +215,7 @@
 				0879FD747446207F3C55003F /* ManageViews.swift */,
 				72C745E471CDE1DCAE76D6B0 /* NutriJournalSync.swift */,
 				7CB5BE2BBDAFD27764834BF9 /* OutdoorTracking.swift */,
+				DB6D8EABE367473704CCCC24 /* PhoneSync.swift */,
 				A57E690E9E7AABB263A272ED /* Pr3000Schematic.swift */,
 				4DC88849ECEBA08A792905E1 /* Pr3000View.swift */,
 				6BAE5CF399FB422B20FF280B /* RepulseApp.swift */,
@@ -491,6 +494,7 @@
 				D02C51F5D08C00E4D1938FEE /* ManageViews.swift in Sources */,
 				87488CC77C8DCAFE32A89305 /* NutriJournalSync.swift in Sources */,
 				9F537E9D9FB23277B564C694 /* OutdoorTracking.swift in Sources */,
+				828353AF576E256D147A5D83 /* PhoneSync.swift in Sources */,
 				66A4CBED8CD514DFF2ABE0ED /* Pr3000Schematic.swift in Sources */,
 				43431D325633458EF394161B /* Pr3000View.swift in Sources */,
 				7747E9736314E5D4181AC38C /* RepulseApp.swift in Sources */,

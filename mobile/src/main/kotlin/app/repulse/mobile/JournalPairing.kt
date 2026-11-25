@@ -11,17 +11,24 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-/** Stores only AES-GCM ciphertext in private no-backup storage. */
-internal class JournalPairing(context: Context) {
-    private val file = AtomicFile(File(context.noBackupFilesDir, "nj-pairing.bin"))
+/**
+ * Stores a 32-byte secret as AES-GCM ciphertext in private no-backup storage, under a key in the
+ * Android Keystore. Used for NutriJournal pairing and the phone-to-phone sync key.
+ */
+internal class JournalPairing(
+    context: Context,
+    fileName: String = "nj-pairing.bin",
+    private val alias: String = ALIAS,
+) {
+    private val file = AtomicFile(File(context.noBackupFilesDir, fileName))
     private fun keystore() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
 
     private fun key(create: Boolean): SecretKey {
-        val existing = keystore().getKey(ALIAS, null) as? SecretKey
+        val existing = keystore().getKey(alias, null) as? SecretKey
         if (existing != null) return existing
         check(create)
         return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").run {
-            init(KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+            init(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
                 .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build())
             generateKey()
@@ -58,7 +65,7 @@ internal class JournalPairing(context: Context) {
 
     fun disconnect() {
         file.delete()
-        keystore().deleteEntry(ALIAS)
+        keystore().deleteEntry(alias)
     }
 
     private companion object { const val ALIAS = "repulse-nutrijournal-pairing-v1" }

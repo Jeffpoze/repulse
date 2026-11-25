@@ -74,6 +74,8 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     // OpenStreetMap tiles for workout routes (no API key).
     implementation(libs.osmdroid.android)
+    implementation(libs.zxing.core)
+    implementation(libs.play.services.code.scanner)
     // Health Connect: shares workouts with Samsung Health, Google Fit and other health apps.
     implementation(libs.health.connect)
     // Guava already ships in the app (via Google Play services); declaring it puts its

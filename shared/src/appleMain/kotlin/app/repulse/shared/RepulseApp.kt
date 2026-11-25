@@ -145,6 +145,8 @@ data class RoutineEntryInput(val exerciseId: String, val targetSets: Int, val ta
 data class RestorePreview(val valid: Boolean, val error: String, val workoutCount: Int, val exerciseCount: Int)
 data class RestoreResult(val error: String, val sessionsRestored: Int, val setsRestored: Int, val exercisesRestored: Int)
 
+data class CloudRoute(val sessionId: String, val points: List<RoutePointInput>)
+data class CloudMergeResult(val ok: Boolean, val sessionsMerged: Int, val savedRoutesJson: String, val deletedRouteIds: List<String>, val routes: List<CloudRoute>)
 data class RoutePointInput(val epochMs: Long, val latitude: Double, val longitude: Double, val accuracyM: Float, val altitudeM: Double)
 data class RouteSplitInfo(val index: Int, val label: String, val paceText: String)
 data class RouteSummaryInfo(
@@ -773,6 +775,60 @@ class RepulseApp(storedJson: String?, private val persist: (String) -> Unit) {
         )
         sessions.mergeBackup(decoded)
         return true
+    }
+
+    // Phone-to-phone sync (Android ↔ iPhone, see CloudSync) ----------------------------------
+
+    /** This iPhone's data for the sync relay. GPS points come from the Swift route files. */
+    fun cloudPayloadJson(
+        deviceName: String,
+        routes: Map<String, List<RoutePointInput>>,
+        savedRoutesJson: String,
+        deletedRouteIds: List<String>,
+        nowMs: Long,
+    ): String {
+        val finished = sessions.current.values.filter { it.status == SessionStatus.FINISHED || it.status == SessionStatus.DELETED }
+        val ids = finished.map { it.id.value }.toSet()
+        val snapshot = app.repulse.core.sync.Snapshot(
+            sessions = finished.map { it.toSyncDto(sessions.revs) },
+            heartRate = sessions.heartRates.filter { it.sessionId in ids }.map { app.repulse.core.sync.HeartRateDto(it.sessionId, it.epochMs, it.bpm) },
+            calories = sessions.measuredCalories.filterKeys { it in ids }.map { (sid, kcal) -> app.repulse.core.sync.CaloriesDto(sid, kcal) },
+            route = routes.filterKeys { it in ids }.flatMap { (sid, pts) ->
+                pts.map { app.repulse.core.sync.RoutePointDto(sid, it.epochMs, it.latitude, it.longitude, it.accuracyM, it.altitudeM.takeIf { a -> a.isFinite() && a > -1000.0 }) }
+            },
+        )
+        return app.repulse.core.sync.CloudSync.encode(
+            app.repulse.core.sync.CloudPayload(
+                deviceName = deviceName, platform = "iPhone", sentAtMs = nowMs, workouts = snapshot,
+                exercises = sessions.customExercises.values.map { it.toSyncDto() },
+                savedRoutes = savedRoutesJson, deletedRouteIds = deletedRouteIds,
+            ),
+        )
+    }
+
+    /** Merges another phone's payload (already decrypted). GPS points and saved routes go back to Swift. */
+    fun mergeCloudPayload(json: String): CloudMergeResult {
+        val p = app.repulse.core.sync.CloudSync.decode(json) ?: return CloudMergeResult(false, 0, "[]", emptyList(), emptyList())
+        val decoded = DecodedBackup(
+            sessions = p.workouts.sessions.map { it.toWorkoutSession() },
+            heartRate = p.workouts.heartRate.map { StoredHeartRate(it.sessionId, it.epochMs, it.bpm) },
+            measuredCalories = p.workouts.calories.associate { it.sessionId to it.totalKcal },
+            customExercises = p.exercises.mapNotNull { e ->
+                runCatching {
+                    Exercise(
+                        id = ExerciseId(e.id), name = e.name, kind = ExerciseKind.valueOf(e.kind),
+                        station = e.station?.let(Pr3000Station::valueOf), stationVerified = e.stationVerified,
+                        manualName = e.manualName, stationNote = e.stationNote, builtIn = false, archived = e.archived,
+                    )
+                }.getOrNull()
+            },
+        )
+        val (merged, _, _) = sessions.mergeBackup(decoded)
+        catalog.refresh()
+        val routes = p.workouts.route.groupBy { it.sessionId }.map { (sid, pts) ->
+            CloudRoute(sid, pts.sortedBy { it.epochMs }.map { RoutePointInput(it.epochMs, it.lat, it.lon, it.acc, it.alt ?: -9999.0) })
+        }
+        return CloudMergeResult(true, merged, p.savedRoutes, p.deletedRouteIds, routes)
     }
 
     // Route Statistics & GPX Export ----------------------------------------------------------

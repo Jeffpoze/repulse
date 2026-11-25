@@ -1,0 +1,9 @@
+# REPULSE encrypted sync relay (stores encrypted blobs only; see src/index.ts).
+name = "repulse-sync"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[[kv_namespaces]]
+binding = "BLOBS"
+id = "aba06759940f4365a4dedc50eea3f453"

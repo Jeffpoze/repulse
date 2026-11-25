@@ -30,7 +30,7 @@
 	<key>CFBundleVersion</key>
 	<string>1</string>
 	<key>NSCameraUsageDescription</key>
-	<string>REPULSE uses the camera to scan your NutriJournal pairing QR code.</string>
+	<string>REPULSE uses the camera to scan pairing QR codes (NutriJournal and your other phone).</string>
 	<key>NSHealthShareUsageDescription</key>
 	<string>REPULSE reads body weight, heart rate, energy, workouts, steps and distance when you connect Apple Health.</string>
 	<key>NSHealthUpdateUsageDescription</key>

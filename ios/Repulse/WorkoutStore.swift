@@ -62,6 +62,7 @@ final class WorkoutStore: ObservableObject {
         case session(String)
         case savedRoutes
         case savedRoute(String)
+        case phoneSync
     }
 
     struct PendingStart: Identifiable {
@@ -85,6 +86,7 @@ final class WorkoutStore: ObservableObject {
     /// The chat behind the floating AI button.
     let aiChat = AIChatManager()
     let savedRoutes = SavedRouteLibrary()
+    let phoneSync = PhoneSync()
 
     struct PulsePoint: Identifiable {
         let date: Date
@@ -305,6 +307,7 @@ final class WorkoutStore: ObservableObject {
             autoExportIfNeeded(sessionId: sessionId)
         }
         aiCoach.autoSyncAfterWorkout(store: self, sessionId: sessionId)
+        phoneSync.syncSoon(store: self, after: 5)
         if nutriJournal.connected {
             Task { await nutriJournal.syncNow(store: self) }
         }
@@ -475,6 +478,7 @@ final class WorkoutStore: ObservableObject {
         celebrateSession(sessionId)
         autoExportIfNeeded(sessionId: sessionId)
         aiCoach.autoSyncAfterWorkout(store: self, sessionId: sessionId)
+        phoneSync.syncSoon(store: self, after: 5)
         if nutriJournal.connected {
             Task { await nutriJournal.syncNow(store: self) }
         }

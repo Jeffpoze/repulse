@@ -235,6 +235,12 @@ struct SummaryView: View {
                     store.screen = .aiCoach
                 }
                 ActionTile(
+                    title: "Phone sync",
+                    subtitle: store.phoneSync.paired ? "On · encrypted iPhone ↔ Android sync" : "iPhone and Android, encrypted"
+                ) {
+                    store.screen = .phoneSync
+                }
+                ActionTile(
                     title: "Connect NutriJournal",
                     subtitle: store.nutriJournal.connected ? "Connected · encrypted sync" : "Encrypted workout and weight sync"
                 ) {
