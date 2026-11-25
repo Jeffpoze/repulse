@@ -15,6 +15,56 @@ enum WatchPalette {
     static let timer = Color(red: 1, green: 0xE0 / 255, blue: 0x0A / 255)
     static let red = Color(red: 1, green: 0x45 / 255, blue: 0x3A / 255)
     static let blue = Color(red: 0x4F / 255, green: 0xB8 / 255, blue: 1)
+    /// Workout's calorie pink, distance blue and pace cyan.
+    static let pink = Color(red: 0xFA / 255, green: 0x3C / 255, blue: 0x6E / 255)
+    static let distance = Color(red: 0x3F / 255, green: 0xA9 / 255, blue: 0xF5 / 255)
+    static let pace = Color(red: 0x64 / 255, green: 0xE0 / 255, blue: 0xE6 / 255)
+}
+
+/// Workout's elapsed time with hundredths (0:12.34, 1:02:03.45), running smoothly between ticks.
+struct WorkoutTimer: View {
+    /// When the active time started counting (now - elapsed), epoch ms.
+    let startEpochMs: Int64
+    let paused: Bool
+    let pausedText: String
+    var size: CGFloat = 30
+    @Environment(\.isLuminanceReduced) private var aod
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: paused || aod)) { ctx in
+            let ms = max(0, Int64(ctx.date.timeIntervalSince1970 * 1000) - startEpochMs)
+            Text(paused ? pausedText : (aod ? Self.text(ms, hundredths: false) : Self.text(ms, hundredths: true)))
+                .font(.watchNumber(size))
+                .foregroundStyle(paused ? WatchPalette.muted : WatchPalette.timer)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+        }
+    }
+
+    static func text(_ ms: Int64, hundredths: Bool) -> String {
+        let total = ms / 1000
+        let h = total / 3600, m = (total / 60) % 60, sec = total % 60, cs = (ms / 10) % 100
+        let main = h > 0 ? String(format: "%d:%02d:%02d", h, m, sec) : String(format: "%02d:%02d", m, sec)
+        return hundredths ? main + String(format: ".%02d", cs) : main
+    }
+}
+
+/// A heart that beats at the measured rate (still when there's no reading).
+struct BeatingHeart: View {
+    let bpm: Int?
+    var size: CGFloat = 16
+    @State private var beat = false
+
+    var body: some View {
+        Image(systemName: "heart.fill")
+            .font(.system(size: size, weight: .bold))
+            .foregroundStyle(WatchPalette.red)
+            .scaleEffect(beat ? 1.18 : 0.92)
+            .animation(bpm.map { .easeInOut(duration: 30.0 / Double(max(40, min($0, 200)))).repeatForever(autoreverses: true) }, value: beat)
+            .onAppear { if bpm != nil { beat = true } }
+            .onChange(of: bpm != nil) { _, has in beat = has }
+            .accessibilityHidden(true)
+    }
 }
 
 // MARK: - Workout-app style building blocks (watchOS 27 Workout look, REPULSE colors)
@@ -51,11 +101,11 @@ struct PillAction: View {
         Button(action: action) {
             VStack(spacing: 4) {
                 Image(systemName: symbol)
-                    .font(.system(size: 20, weight: .bold))
+                    .font(.system(size: 24, weight: .semibold))
                     .foregroundStyle(enabled ? tint : WatchPalette.muted)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .background((enabled ? tint : WatchPalette.muted).opacity(0.24), in: Capsule())
-                Text(label).font(.system(size: 12, weight: .medium)).foregroundStyle(enabled ? WatchPalette.text : WatchPalette.muted).lineLimit(1)
+                    .frame(maxWidth: .infinity, minHeight: 52)
+                    .background((enabled ? tint : WatchPalette.muted).opacity(enabled ? 0.26 : 0.16), in: Capsule())
+                Text(label).font(.system(size: 14, weight: .medium)).foregroundStyle(enabled ? WatchPalette.text : WatchPalette.muted).lineLimit(1)
             }
         }
         .buttonStyle(.plain)
@@ -95,10 +145,29 @@ struct MetricRow: View {
 struct WorkoutBadge: View {
     let glyph: WatchGlyph
     let color: Color
+    /// The figure moves while the workout runs (walking, push-ups, pedalling), like Workout's.
+    var animated = false
+    @Environment(\.isLuminanceReduced) private var aod
+
     var body: some View {
-        WatchGlyphIcon(glyph: glyph, color: color, size: 20)
-            .frame(width: 34, height: 34)
-            .background(color.opacity(0.22), in: Circle())
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !animated || aod)) { ctx in
+            let t = ctx.date.timeIntervalSinceReferenceDate
+            WatchGlyphIcon(glyph: glyph, color: color, size: 22, phase: animated && !aod ? (t / Self.period(glyph)).truncatingRemainder(dividingBy: 1) : 0)
+        }
+        .frame(width: 34, height: 34)
+        .background(color.opacity(0.22), in: Circle())
+    }
+
+    /// Seconds per movement: a walking stride, a running stride, a push-up, a pedal turn…
+    static func period(_ g: WatchGlyph) -> Double {
+        switch g {
+        case .walk: 1.0
+        case .run: 0.6
+        case .cycle: 0.8
+        case .pushUp, .wallPushUp: 1.6
+        case .machine: 1.8
+        default: 1.4
+        }
     }
 }
 
@@ -116,6 +185,8 @@ struct WatchGlyphIcon: View {
     let glyph: WatchGlyph
     var color: Color = WatchPalette.mint
     var size: CGFloat = 24
+    /// 0…1 through one movement cycle (walking stride, push-up, pedal turn). 0 is the still pose.
+    var phase: Double = 0
 
     var body: some View {
         Canvas { ctx, s in
@@ -128,26 +199,46 @@ struct WatchGlyphIcon: View {
             func head(_ x: CGFloat, _ y: CGFloat, _ r: CGFloat = 2.2) {
                 ctx.fill(Path(ellipseIn: CGRect(x: (x - r) * u, y: (y - r) * u, width: 2 * r * u, height: 2 * r * u)), with: .color(color))
             }
+            // swing: -1…1 back and forth; dip: 0 (up) … 1 (down) … 0.
+            let swing = CGFloat(sin(phase * 2 * .pi))
+            let dip = CGFloat((1 - cos(phase * 2 * .pi)) / 2)
             switch glyph {
             case .walk:
-                head(13, 4.5); line(12.5, 8.5, 11, 14); line(12, 10, 15.5, 12.5); line(12, 10, 8.5, 12)
-                line(11, 14, 14, 19.5); line(11, 14, 8, 19.5)
+                let bob = 0.5 * abs(swing)
+                head(13, 4.5 - bob); line(12.5, 8.5 - bob, 11, 14 - bob)
+                line(12, 10 - bob, 12 + 3.5 * swing, 12.5 - bob); line(12, 10 - bob, 12 - 3.5 * swing, 12.5 - bob)
+                line(11, 14 - bob, 11 + 3 * swing, 19.5); line(11, 14 - bob, 11 - 3 * swing, 19.5)
             case .run:
-                head(15, 4.5); line(13.5, 8.5, 10.5, 13.5); line(13, 10, 17, 11.5); line(13, 10, 8.5, 9)
-                line(10.5, 13.5, 15, 16.5); line(15, 16.5, 13, 20.5); line(10.5, 13.5, 6.5, 16.5)
+                let bob = 0.8 * abs(swing)
+                head(15, 4.5 - bob); line(13.5, 8.5 - bob, 10.5, 13.5 - bob)
+                line(13, 10 - bob, 13 + 4 * swing, 11.5 - bob); line(13, 10 - bob, 13 - 4 * swing, 9.5 - bob)
+                let kneeA = CGPoint(x: 10.5 + 4.5 * swing, y: 16.5), kneeB = CGPoint(x: 10.5 - 4.5 * swing, y: 16.5)
+                line(10.5, 13.5 - bob, kneeA.x, kneeA.y); line(kneeA.x, kneeA.y, kneeA.x - 2, 20.5)
+                line(10.5, 13.5 - bob, kneeB.x, kneeB.y); line(kneeB.x, kneeB.y, kneeB.x - 2, 20.5)
             case .cycle:
                 func w(_ cx: CGFloat) { ctx.stroke(Path(ellipseIn: CGRect(x: (cx - 3.6) * u, y: 12.9 * u, width: 7.2 * u, height: 7.2 * u)), with: .color(color), style: stroke) }
                 w(6.5); w(17.5); line(6.5, 16.5, 11.5, 10); line(11.5, 10, 15.5, 10); line(15.5, 10, 17.5, 16.5); line(11.5, 10, 13, 16.5)
+                if phase != 0 {
+                    // Pedals turning around the crank.
+                    let a = phase * 2 * .pi
+                    let dx = CGFloat(cos(a)) * 2.6, dy = CGFloat(sin(a)) * 2.6
+                    line(13 - dx, 16.5 - dy, 13 + dx, 16.5 + dy)
+                }
             case .pushUp:
-                head(18.5, 11.5, 2.0); line(4, 17, 16, 12.5); line(15.5, 13, 15.5, 18.5); line(3, 18.5, 21, 18.5)
+                let d = 3 * dip
+                head(18.5, 11.5 + d, 2.0); line(4, 17, 16, 12.5 + d); line(15.5, 13 + d, 15.5, 18.5); line(3, 18.5, 21, 18.5)
             case .wallPushUp:
-                line(19, 4, 19, 20); head(13, 6.5, 2.0); line(12.5, 9.5, 7, 19.5); line(12, 11, 18, 10.5)
+                let d = 2.5 * dip
+                line(19, 4, 19, 20); head(13 + d, 6.5, 2.0); line(12.5 + d, 9.5, 7, 19.5); line(12 + d, 11, 18, 10.5)
             case .machine:
+                // The Power Rod bends as you pull.
                 line(6, 4, 6, 20); line(6, 4, 15, 4); line(15, 4, 15, 7); line(11, 14, 18, 14); line(14.5, 14, 14.5, 20); line(4, 20, 20, 20)
-                var rod = Path(); rod.move(to: CGPoint(x: 6 * u, y: 20 * u)); rod.addQuadCurve(to: CGPoint(x: 10.5 * u, y: 5.5 * u), control: CGPoint(x: 6 * u, y: 10 * u))
+                var rod = Path(); rod.move(to: CGPoint(x: 6 * u, y: 20 * u))
+                rod.addQuadCurve(to: CGPoint(x: (10.5 + 2.5 * dip) * u, y: (5.5 + 2 * dip) * u), control: CGPoint(x: (6 + 4 * dip) * u, y: 10 * u))
                 ctx.stroke(rod, with: .color(color), style: stroke)
             case .custom:
-                line(4, 12, 20, 12); line(6.5, 8.5, 6.5, 15.5); line(17.5, 8.5, 17.5, 15.5); line(4.5, 9.5, 4.5, 14.5); line(19.5, 9.5, 19.5, 14.5)
+                let d = -3 * dip
+                line(4, 12 + d, 20, 12 + d); line(6.5, 8.5 + d, 6.5, 15.5 + d); line(17.5, 8.5 + d, 17.5, 15.5 + d); line(4.5, 9.5 + d, 4.5, 14.5 + d); line(19.5, 9.5 + d, 19.5, 14.5 + d)
             case .play:
                 var p = Path(); p.move(to: CGPoint(x: 7 * u, y: 5 * u)); p.addLine(to: CGPoint(x: 19 * u, y: 12 * u)); p.addLine(to: CGPoint(x: 7 * u, y: 19 * u)); p.closeSubpath()
                 ctx.fill(p, with: .color(color))

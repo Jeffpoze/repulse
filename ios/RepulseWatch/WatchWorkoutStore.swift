@@ -5,6 +5,24 @@ import WatchConnectivity
 import WatchKit
 import WidgetKit
 
+/// What the summary after a watch workout shows.
+struct WatchWorkoutSummary {
+    let title: String
+    let cardKind: String
+    let isOutdoor: Bool
+    let start: Date
+    let end: Date
+    let activeSec: Int
+    let meters: Double
+    let activeKcal: Double?
+    let totalKcal: Double?
+    let averageBpm: Int?
+    let sets: Int
+    let reps: Int
+    let climbM: Int
+    let steps: Int
+}
+
 /// Snapshot of an active workout running on iPhone (companion mirror mode).
 struct PhoneWorkoutSnapshot: Equatable {
     let id: String
@@ -38,6 +56,8 @@ final class WatchWorkoutStore: NSObject, ObservableObject, WCSessionDelegate {
     @Published var plannedReps: Int = 10
     @Published var flashMessage: String?
     @Published var showingPhoneControls = false
+    /// Shown after ending a workout on the watch, like Workout's summary.
+    @Published var summary: WatchWorkoutSummary?
     /// The saved route picked on iPhone to follow, and progress on it from the watch's own GPS.
     @Published private(set) var followRoute: SavedRoute?
     @Published private(set) var follow: FollowState?
@@ -305,6 +325,16 @@ final class WatchWorkoutStore: NSObject, ObservableObject, WCSessionDelegate {
         let sessionId = s.sessionId
         let isOutdoor = s.isOutdoor
         let steps = motion.steps
+        let end = Date.now
+        summary = WatchWorkoutSummary(
+            title: s.title, cardKind: s.cardKind, isOutdoor: isOutdoor,
+            start: end.addingTimeInterval(-Double(s.elapsedMs) / 1000), end: end,
+            activeSec: Int(s.elapsedMs / 1000),
+            meters: health.route.meters,
+            activeKcal: health.kcal, totalKcal: health.totalKcal, averageBpm: health.averageBpm,
+            sets: Int(s.setCount), reps: Int(s.totalReps),
+            climbM: health.elevationGainM, steps: steps
+        )
         motion.stopAll()
         Task {
             let (finalKcal, finalRoute) = await health.finish(save: true, steps: steps)

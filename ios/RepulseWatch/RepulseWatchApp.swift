@@ -39,6 +39,8 @@ struct WatchRootView: View {
                 }
             } else if store.live != nil {
                 StandaloneLivePager()
+            } else if let summary = store.summary {
+                WatchSummaryView(summary: summary) { store.summary = nil }
             } else if store.showingPhoneControls, let phone = store.phoneWorkout {
                 PhoneMirrorView(phone: phone)
             } else {
@@ -61,13 +63,13 @@ struct WatchWorkoutChoice: Identifiable {
     var id: String { kind }
 
     static let all: [WatchWorkoutChoice] = [
-        .init(glyph: .machine, title: "Bowflex PR3000", subtitle: "Full Body · 30s rest", kind: "Bowflex", glow: WatchPalette.mint),
+        .init(glyph: .machine, title: "Bowflex PR3000", subtitle: "Full Body · 30s rest", kind: "Bowflex", glow: WatchPalette.lime),
         .init(glyph: .pushUp, title: "Push-ups", subtitle: "3 × 10 · 30s rest", kind: "Push-ups", glow: WatchPalette.lime),
         .init(glyph: .wallPushUp, title: "Wall push-ups", subtitle: "3 × 10 · 30s rest", kind: "Wall push-ups", glow: WatchPalette.lime),
-        .init(glyph: .walk, title: "Outdoor walk", subtitle: "GPS · pace · steps", kind: "Outdoor walk", glow: WatchPalette.mint),
-        .init(glyph: .run, title: "Outdoor run", subtitle: "GPS · pace · climb", kind: "Outdoor run", glow: WatchPalette.timer),
-        .init(glyph: .cycle, title: "Outdoor cycle", subtitle: "GPS · speed · climb", kind: "Outdoor cycle", glow: WatchPalette.blue),
-        .init(glyph: .custom, title: "Empty workout", subtitle: "Add any exercise", kind: "Empty workout", glow: WatchPalette.muted),
+        .init(glyph: .walk, title: "Outdoor walk", subtitle: "GPS · pace · steps", kind: "Outdoor walk", glow: WatchPalette.lime),
+        .init(glyph: .run, title: "Outdoor run", subtitle: "GPS · pace · climb", kind: "Outdoor run", glow: WatchPalette.lime),
+        .init(glyph: .cycle, title: "Outdoor cycle", subtitle: "GPS · speed · climb", kind: "Outdoor cycle", glow: WatchPalette.lime),
+        .init(glyph: .custom, title: "Empty workout", subtitle: "Add any exercise", kind: "Empty workout", glow: WatchPalette.lime),
     ]
 }
 
@@ -93,6 +95,9 @@ struct WatchHomeView: View {
                             store.beginStart(kind: c.kind)
                         }
                         .containerRelativeFrame(.vertical)
+                        .scrollTransition { card, phase in
+                            card.scaleEffect(phase.isIdentity ? 1 : 0.82).opacity(phase.isIdentity ? 1 : 0.35)
+                        }
                     }
                 }
                 .scrollTargetLayout()
@@ -135,7 +140,8 @@ private struct WorkoutCardPage: View {
                     }
                 }
                 Spacer(minLength: 2)
-                WatchGlyphIcon(glyph: glyph, color: glow == WatchPalette.muted ? WatchPalette.text : glow, size: 40)
+                // Lime like the play button; still here, it moves once the workout starts.
+                WatchGlyphIcon(glyph: glyph, color: WatchPalette.lime, size: 42)
                 Text(title)
                     .font(.system(size: 18, weight: .bold))
                     .foregroundStyle(.white)
@@ -193,7 +199,7 @@ struct StandaloneLivePager: View {
                     TabView(selection: $page) {
                         ControlsPage(
                             state: s,
-                            onEnd: { confirmEnd = true },
+                            onEnd: { store.finishStandalone() },
                             onExercises: { showingExercises = true },
                             onRods: { showingRods = true }
                         )
@@ -281,8 +287,8 @@ private struct ControlsPage: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .trailing, spacing: 10) {
-                Text(state.title)
-                    .font(.system(size: 15, weight: .semibold))
+                Text(shortTitle(state.title))
+                    .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(WatchPalette.lime)
                     .lineLimit(1)
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
@@ -366,28 +372,28 @@ private struct MainLoggerPage: View {
     }
 
     private var timer: some View {
-        Text(state.clockText)
-            .font(.watchNumber(30))
-            .foregroundStyle(state.paused ? WatchPalette.muted : WatchPalette.timer)
-            .lineLimit(1)
-            .minimumScaleFactor(0.7)
+        WorkoutTimer(startEpochMs: state.timerStartEpochMs, paused: state.paused, pausedText: state.clockText, size: 30)
     }
 
     private var heartRow: some View {
         let bpm = store.health.bpm
         return HStack(spacing: 4) {
-            MetricRow(value: bpm.map(String.init) ?? "--", color: WatchPalette.red, size: 22, symbol: "heart.fill")
+            Text(bpm.map(String.init) ?? "--").font(.watchNumber(22)).foregroundStyle(WatchPalette.red)
+            BeatingHeart(bpm: bpm, size: 14)
             if let bpm {
                 let zone = HeartRateZone.forBpm(bpm)
                 Text("ZONE \(zone.number)").font(.system(size: 10, weight: .bold)).foregroundStyle(zone.color)
             }
+            Spacer(minLength: 0)
         }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(bpm.map { "Heart rate \($0)" } ?? "Heart rate measuring")
     }
 
     @ViewBuilder
     private func strengthBody(resting: Bool) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            WorkoutBadge(glyph: glyph, color: WatchPalette.lime)
+            WorkoutBadge(glyph: glyph, color: WatchPalette.lime, animated: !state.paused)
             timer
 
             // Tappable exercise name and set dots
@@ -507,7 +513,7 @@ private struct MainLoggerPage: View {
         let meters = store.health.route.meters
         let elapsedSec = max(1, Int(state.elapsedMs / 1000))
         VStack(alignment: .leading, spacing: 1) {
-            WorkoutBadge(glyph: glyph, color: WatchPalette.lime)
+            WorkoutBadge(glyph: glyph, color: WatchPalette.lime, animated: !state.paused)
             timer
             MetricRow(value: String(format: "%.2f", meters / 1000), label: "KM", size: 28)
             if state.cardKind == "cycle" {
@@ -518,7 +524,10 @@ private struct MainLoggerPage: View {
             }
             heartRow
             if let kcal = store.health.kcal {
-                MetricRow(value: "\(Int(kcal.rounded()))", label: "ACTIVE\nCAL", color: WatchPalette.coral, size: 22)
+                MetricRow(value: "\(Int(kcal.rounded()))", label: "ACTIVE\nCAL", color: WatchPalette.pink, size: 22)
+            }
+            if let total = store.health.totalKcal {
+                MetricRow(value: "\(Int(total.rounded()))", label: "TOTAL\nCAL", color: WatchPalette.pink, size: 22)
             }
             HStack(spacing: 10) {
                 if state.cardKind == "walk" && store.motion.steps > 0 {
@@ -548,8 +557,11 @@ private struct EnergyTilePage: View {
         let frac = rate > 0 ? min(1.0, rate / 20.0) : 0
 
         VStack(alignment: .leading, spacing: 4) {
-            Text(state.clockText).font(.watchNumber(26)).foregroundStyle(state.paused ? WatchPalette.muted : WatchPalette.timer)
-            MetricRow(value: (measured ? "" : "~") + "\(activeCal)", label: "ACTIVE\nCAL", color: WatchPalette.coral, size: 36)
+            WorkoutTimer(startEpochMs: state.timerStartEpochMs, paused: state.paused, pausedText: state.clockText, size: 26)
+            MetricRow(value: (measured ? "" : "~") + "\(activeCal)", label: "ACTIVE\nCAL", color: WatchPalette.pink, size: 34)
+            if let total = store.health.totalKcal {
+                MetricRow(value: "\(Int(total.rounded()))", label: "TOTAL\nCAL", color: WatchPalette.pink, size: 24)
+            }
             MetricRow(value: rate >= 0 ? String(format: "%.1f", rate) : "--", label: "CAL\nPER MIN", color: WatchPalette.lime, size: 26)
             GeometryReader { g in
                 ZStack(alignment: .leading) {
@@ -656,9 +668,14 @@ private struct HeartTilePage: View {
 
         VStack(alignment: .leading, spacing: 2) {
             if let live = store.live {
-                Text(live.clockText).font(.watchNumber(26)).foregroundStyle(live.paused ? WatchPalette.muted : WatchPalette.timer)
+                WorkoutTimer(startEpochMs: live.timerStartEpochMs, paused: live.paused, pausedText: live.clockText, size: 26)
             }
-            MetricRow(value: store.health.bpm.map(String.init) ?? "--", label: "BPM", color: WatchPalette.red, size: 40, symbol: "heart.fill")
+            HStack(spacing: 4) {
+                Text(store.health.bpm.map(String.init) ?? "--").font(.watchNumber(40)).foregroundStyle(WatchPalette.red)
+                BeatingHeart(bpm: store.health.bpm, size: 22)
+                Text("BPM").font(.system(size: 10, weight: .bold)).foregroundStyle(WatchPalette.red)
+                Spacer(minLength: 0)
+            }
             if let bpm = store.health.bpm {
                 let zone = HeartRateZone.forBpm(bpm)
                 Text(zone.label.uppercased())
@@ -999,4 +1016,91 @@ private struct PhoneMirrorView: View {
             Button("Cancel", role: .cancel) {}
         }
     }
+}
+
+// MARK: - Summary after a workout (Apple Workout's summary layout)
+
+struct WatchSummaryView: View {
+    let summary: WatchWorkoutSummary
+    let onDone: () -> Void
+
+    private var glyph: WatchGlyph {
+        switch summary.cardKind {
+        case "walk": .walk
+        case "run": .run
+        case "cycle": .cycle
+        case "bowflex": .machine
+        case "Push-ups": .pushUp
+        case "Wall push-ups": .wallPushUp
+        default: .custom
+        }
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack {
+                    CornerButton(symbol: "xmark", label: "Done", action: onDone)
+                    Spacer()
+                    Text("Summary").font(.system(size: 16, weight: .semibold)).foregroundStyle(WatchPalette.lime)
+                }
+                .padding(.bottom, 4)
+                HStack(spacing: 6) {
+                    WatchGlyphIcon(glyph: glyph, color: WatchPalette.lime, size: 16)
+                    Text(shortTitle(summary.title)).font(.system(size: 15, weight: .semibold)).foregroundStyle(WatchPalette.text).lineLimit(1)
+                }
+                .padding(.bottom, 6)
+
+                row("Total time", WorkoutTimer.text(Int64(summary.activeSec) * 1000, hundredths: false), WatchPalette.timer)
+                if summary.isOutdoor {
+                    row("Total distance", summary.meters >= 1000 ? String(format: "%.2fKM", summary.meters / 1000) : "\(Int(summary.meters))M", WatchPalette.distance)
+                    if summary.cardKind == "cycle" {
+                        let kmh = summary.activeSec > 0 ? summary.meters * 3.6 / Double(summary.activeSec) : 0
+                        row("Average speed", kmh > 0 ? String(format: "%.1fKM/H", kmh) : "--KM/H", WatchPalette.pace)
+                    } else {
+                        let pace = summary.meters > 20 ? Int(Double(summary.activeSec) * 1000 / summary.meters) : 0
+                        row("Average pace", pace > 0 ? String(format: "%d'%02d\"/KM", pace / 60, pace % 60) : "--'--\"/KM", WatchPalette.pace)
+                    }
+                    if summary.climbM > 0 { row("Elevation gain", "\(summary.climbM)M", WatchPalette.mint) }
+                    if summary.steps > 0 { row("Steps", "\(summary.steps)", WatchPalette.mint) }
+                } else {
+                    row("Sets", "\(summary.sets)", WatchPalette.lime)
+                    if summary.reps > 0 { row("Total reps", "\(summary.reps)", WatchPalette.lime) }
+                }
+                row("Active calories", summary.activeKcal.map { "\(Int($0.rounded()))CAL" } ?? "--CAL", WatchPalette.pink)
+                row("Total calories", summary.totalKcal.map { "\(Int($0.rounded()))CAL" } ?? "--CAL", WatchPalette.pink)
+                row("Average HR", summary.averageBpm.map { "\($0)BPM" } ?? "--BPM", WatchPalette.red, last: true)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(summary.start.formatted(date: .long, time: .omitted))
+                    Text(summary.start.formatted(date: .omitted, time: .shortened) + "–" + summary.end.formatted(date: .omitted, time: .shortened))
+                        .foregroundStyle(WatchPalette.muted)
+                }
+                .font(.system(size: 14))
+                .foregroundStyle(WatchPalette.text)
+                .padding(.vertical, 10)
+
+                Text("See every set, your heart rate and route in REPULSE on your iPhone.")
+                    .font(.system(size: 14))
+                    .foregroundStyle(WatchPalette.muted)
+                    .padding(.bottom, 12)
+            }
+            .padding(.horizontal, 8)
+        }
+        .background(WatchPalette.black)
+    }
+
+    private func row(_ label: String, _ value: String, _ color: Color, last: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Divider().overlay(WatchPalette.muted.opacity(0.35))
+            Text(label.uppercased()).font(.system(size: 13, weight: .medium)).foregroundStyle(WatchPalette.text).padding(.top, 6)
+            Text(value).font(.watchNumber(28)).foregroundStyle(color).lineLimit(1).minimumScaleFactor(0.6).padding(.bottom, 6)
+            if last { Divider().overlay(WatchPalette.muted.opacity(0.35)) }
+        }
+    }
+}
+
+/// "Bowflex PR3000 — Full Body" → "Bowflex PR3000", so titles fit like Workout's.
+func shortTitle(_ title: String) -> String {
+    title.components(separatedBy: " — ").first ?? title
 }
