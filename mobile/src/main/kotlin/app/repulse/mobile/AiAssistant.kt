@@ -28,6 +28,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.delay
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.InetAddress
@@ -166,7 +168,13 @@ internal class AiAssistant(private val context: Context, private val container: 
             }
             // Keep the app's registration even if the next step fails, so it isn't registered twice.
             prefs.edit().putString("chatgpt.clientId", code.clientId).apply()
-            val (status, body) = send(ChatGptAuth.codeExchange(code.clientId, code.code, verifier, port)) ?: return "Couldn't reach ChatGPT. Check your connection."
+            // Android cuts a background app's network, and REPULSE is behind the browser right now:
+            // finish only once it's back in front (the browser page has an "Open REPULSE" button).
+            bringToFront()
+            if (!awaitForeground()) return "Sign-in didn't finish: open REPULSE again within 10 minutes of signing in."
+            val (status, body) = send(ChatGptAuth.codeExchange(code.clientId, code.code, verifier, port))
+                ?: run { delay(1_500); send(ChatGptAuth.codeExchange(code.clientId, code.code, verifier, port)) }
+                ?: return "Couldn't reach ChatGPT. Check your connection."
             val tokens = ChatGptAuth.parseTokens(status, body, System.currentTimeMillis(), code.clientId, hostId, nonce, null)
             val connection = (tokens as? ChatGptAuth.TokenResult.Ok)?.connection ?: return (tokens as ChatGptAuth.TokenResult.Failed).message
             if (!connection.canUsePlan) return "You signed in, but didn't allow REPULSE to use your ChatGPT plan. Sign in again and allow it."
@@ -213,6 +221,18 @@ internal class AiAssistant(private val context: Context, private val container: 
     }
 
     /** Returns to REPULSE after the browser sign-in (Android may ignore this; the page has a button too). */
+    /** Waits (up to 10 minutes) until REPULSE is on screen again; false when it never comes back. */
+    private suspend fun awaitForeground(): Boolean = withTimeoutOrNull(10 * 60_000L) {
+        while (true) {
+            val info = android.app.ActivityManager.RunningAppProcessInfo()
+            android.app.ActivityManager.getMyMemoryState(info)
+            if (info.importance <= android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND) break
+            delay(300)
+        }
+        delay(300) // let Android lift the background network block
+        true
+    } ?: false
+
     private fun bringToFront() {
         runCatching {
             context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {

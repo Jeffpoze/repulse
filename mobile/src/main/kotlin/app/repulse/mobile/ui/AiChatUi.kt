@@ -113,6 +113,7 @@ internal fun aiScreenFor(route: String): String = when {
     route == Routes.HEALTH -> "Health Connect settings"
     route == Routes.NUTRIJOURNAL -> "NutriJournal settings"
     route == Routes.BACKUP -> "Backup settings"
+    route == Routes.PHONE_SYNC -> "Phone sync settings (Android ↔ iPhone)"
     else -> "REPULSE"
 }
 

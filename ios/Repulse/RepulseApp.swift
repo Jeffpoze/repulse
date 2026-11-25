@@ -53,6 +53,7 @@ struct RepulseIOSApp: App {
                         if store.nutriJournal.connected {
                             Task { await store.nutriJournal.syncNow(store: store) }
                         }
+                        store.phoneSync.syncSoon(store: store, after: 1.5)
                     } else if p == .background {
                         store.prepareForBackground()
                     }
@@ -152,6 +153,7 @@ struct RootView: View {
         case .history: return "Workout history"
         case .session(let id): return "Details of one finished workout – workout id \(id)"
         case .savedRoutes: return "Saved routes"
+        case .phoneSync: return "Phone sync settings (iPhone ↔ Android)"
         case .savedRoute: return "One saved route, with its map and times"
         case nil: return tab == 2 ? "Summary tab" : tab == 1 ? "Progress tab" : "Workout tab (choosing a workout)"
         }
@@ -172,6 +174,7 @@ struct RootView: View {
         case .history: FullHistoryScreen()
         case .session(let id): SessionDetailScreen(sessionId: id)
         case .savedRoutes: SavedRoutesScreen(lib: store.savedRoutes)
+        case .phoneSync: PhoneSyncView(sync: store.phoneSync)
         case .savedRoute(let id): SavedRouteScreen(lib: store.savedRoutes, id: id)
         }
     }

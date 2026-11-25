@@ -56,7 +56,26 @@ final class SavedRouteLibrary: ObservableObject {
         if following?.id == id { following = routes.first { $0.id == id } }
     }
 
+    /// Saved routes deleted on this phone (sent to your other phones so they delete them too).
+    var deletedIds: Set<String> { Set(UserDefaults.standard.stringArray(forKey: "repulse.deletedRoutes") ?? []) }
+
+    func exportJson() -> String { SavedRoutes.shared.toJson(routes: routes) }
+
+    /// Adds another phone's saved routes: new ones are added, ones deleted on either phone are
+    /// removed. A route both phones have keeps this phone's name.
+    func mergeRemote(_ json: String, deletedThere: [String]) {
+        let gone = deletedIds.union(deletedThere)
+        UserDefaults.standard.set(Array(gone), forKey: "repulse.deletedRoutes")
+        let known = Set(routes.map(\.id))
+        let merged = routes.filter { !gone.contains($0.id) } + SavedRoutes.shared.fromJson(text: json).filter { !known.contains($0.id) && !gone.contains($0.id) }
+        if merged.map(\.id) != routes.map(\.id) {
+            store(merged)
+            if let f = following, gone.contains(f.id) { choose(nil) }
+        }
+    }
+
     func delete(_ id: String) {
+        UserDefaults.standard.set(Array(deletedIds.union([id])), forKey: "repulse.deletedRoutes")
         store(routes.filter { $0.id != id })
         efforts[id] = nil
         if following?.id == id { choose(nil) }

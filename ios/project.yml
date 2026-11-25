@@ -37,7 +37,7 @@ targets:
         NSLocationAlwaysAndWhenInUseUsageDescription: REPULSE keeps recording your GPS route, pace and distance in the background while your phone is locked or you switch apps.
         NSHealthShareUsageDescription: REPULSE reads body weight, heart rate, energy, workouts, steps and distance when you connect Apple Health.
         NSHealthUpdateUsageDescription: REPULSE shares your manually entered weight and the workouts, heart rate, energy, distance and GPS routes you save.
-        NSCameraUsageDescription: REPULSE uses the camera to scan your NutriJournal pairing QR code.
+        NSCameraUsageDescription: REPULSE uses the camera to scan pairing QR codes (NutriJournal and your other phone).
         NSMotionUsageDescription: REPULSE counts steps during outdoor walks and detects walks when walk reminders are enabled.
         CFBundleURLTypes:
           - CFBundleURLName: app.repulse.ios

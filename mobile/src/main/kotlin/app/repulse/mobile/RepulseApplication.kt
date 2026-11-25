@@ -176,6 +176,9 @@ class AppContainer(context: Context) {
     /** The AI coach behind the floating button (Gemini or ChatGPT with your own key). */
     internal val ai by lazy { AiAssistant(appContext, this) }
 
+    /** Encrypted sync with your other phones (Android or iPhone). */
+    internal val phoneSync by lazy { PhoneSync(appContext, this) }
+
     /** Sends [list] to Health Connect when it's turned on; returns how many were written. */
     suspend fun sendToHealthConnect(list: List<WorkoutSession>): Int {
         val weight = cardio.weight.value
@@ -204,7 +207,10 @@ class AppContainer(context: Context) {
         scope.launch {
             var hadWorkout = false
             active.collect { s ->
-                if (s == null && hadWorkout) routeLibrary.workoutEnded()
+                if (s == null && hadWorkout) {
+                    routeLibrary.workoutEnded()
+                    phoneSync.syncSoon(5_000)
+                }
                 hadWorkout = s != null
             }
         }

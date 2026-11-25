@@ -81,9 +81,31 @@ internal class RouteLibrary(private val context: Context, private val container:
     suspend fun rename(id: String, name: String) = store(_routes.value.map { if (it.id == id) it.copy(name = name.trim().ifEmpty { it.name }) else it })
 
     suspend fun delete(id: String) {
+        prefs.edit().putStringSet("deleted", deletedIds() + id).apply()
         store(_routes.value.filterNot { it.id == id })
         effortCache.remove(id)
         if (_following.value?.id == id) choose(null)
+    }
+
+    /** Saved routes deleted on this phone (sent to your other phones so they delete them too). */
+    fun deletedIds(): Set<String> = prefs.getStringSet("deleted", emptySet()).orEmpty()
+
+    fun exportJson(): String = SavedRoutes.toJson(_routes.value)
+
+    /**
+     * Adds another phone's saved routes: new ones are added, ones deleted on either phone are
+     * removed. A route both phones have keeps this phone's name.
+     */
+    suspend fun mergeRemote(json: String, deletedThere: List<String>) {
+        val gone = deletedIds() + deletedThere
+        if (deletedThere.any { it !in deletedIds() }) prefs.edit().putStringSet("deleted", gone).apply()
+        val mine = _routes.value
+        val known = mine.map { it.id }.toSet()
+        val merged = mine.filterNot { it.id in gone } + SavedRoutes.fromJson(json).filter { it.id !in known && it.id !in gone }
+        if (merged.map { it.id } != mine.map { it.id }) {
+            store(merged)
+            if (_following.value?.id in gone) choose(null)
+        }
     }
 
     /** Picks the route to follow (null = none). Kept across app restarts until the walk ends. */

@@ -31,6 +31,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         (application as RepulseApplication).container.journal.enqueue()
+        (application as RepulseApplication).container.phoneSync.syncSoon(1_500)
         // Retry the workout service here: Android doesn't allow starting it from the background.
         val container = (application as RepulseApplication).container
         WorkoutSyncService.update(this, container.active.value?.takeIf { it.isOpen }?.title)

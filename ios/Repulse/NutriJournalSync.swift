@@ -558,8 +558,8 @@ struct NutriJournalView: View {
     }
 }
 
-/// Embedded AVFoundation QR scanner looking for NutriJournal NJ1- pairing codes.
-private struct QrScannerView: UIViewControllerRepresentable {
+/// Embedded AVFoundation QR scanner (NutriJournal and phone-sync pairing codes).
+struct QrScannerView: UIViewControllerRepresentable {
     let onCode: (String) -> Void
 
     func makeUIViewController(context: Context) -> ScannerVC {

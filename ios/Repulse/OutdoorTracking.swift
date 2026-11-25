@@ -475,8 +475,18 @@ struct TrailMapView: UIViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
+    /// Tells the coordinator when the map gets its size, so the first camera move can wait for it.
+    final class SizedMapView: MKMapView {
+        var onLayout: (() -> Void)?
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            onLayout?()
+        }
+    }
+
     func makeUIView(context: Context) -> MKMapView {
-        let map = MKMapView()
+        let map = SizedMapView()
+        map.onLayout = { [weak coordinator = context.coordinator] in coordinator?.runPendingPlacement() }
         map.delegate = context.coordinator
         map.showsCompass = true
         map.showsScale = true
@@ -525,7 +535,13 @@ struct TrailMapView: UIViewRepresentable {
             map.addAnnotations(pins)
         }
 
-        let all = segments.joined() + planned
+        let all = Array(segments.joined()) + planned
+        if map.bounds.width < 1 || map.bounds.height < 1 {
+            // Not laid out yet: a camera move now would land in the wrong place.
+            c.pending = { [weak map] in if let map { self.updateUIView(map, context: context) } }
+            c.lastLive = live
+            return
+        }
         if c.recenter != recenter || !c.placed {
             let first = !c.placed
             c.recenter = recenter
@@ -582,6 +598,13 @@ struct TrailMapView: UIViewRepresentable {
         var shape = ""
         var pinKey = ""
         var tiles: MKTileOverlay?
+        var pending: (() -> Void)?
+
+        func runPendingPlacement() {
+            guard let run = pending else { return }
+            pending = nil
+            DispatchQueue.main.async(execute: run)
+        }
         var recenter = 0
         var placed = false
         var userMoved = false
