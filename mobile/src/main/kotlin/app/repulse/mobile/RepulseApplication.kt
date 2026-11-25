@@ -71,6 +71,7 @@ class AppContainer(context: Context) {
             // Shared while running or paused, so the watch can still resume or end it.
             liveWorkout = { active.value?.takeIf { it.isOpen }?.id?.value },
             liveTitle = { active.value?.takeIf { it.isOpen }?.title },
+            followRoute = { routeLibrary.following.value?.let { app.repulse.core.activity.SavedRoutes.toJson(listOf(it)) } ?: "" },
             livePaused = { active.value?.status == app.repulse.core.model.SessionStatus.PAUSED },
             onControl = { id, action ->
                 val s = active.value

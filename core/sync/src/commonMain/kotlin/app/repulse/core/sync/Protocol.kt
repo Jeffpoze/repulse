@@ -87,6 +87,11 @@ data class Snapshot(
     val liveRestSec: Int? = null,
     /** Phone → watch: "Set 2 of 3 · Push-ups". */
     val liveSet: String? = null,
+    /**
+     * Phone → watch: the saved route picked to follow, as SavedRoutes JSON ("" = none, null from
+     * phones that don't send it). The watch follows it with its own GPS.
+     */
+    val followRoute: String? = null,
 ) : SyncMessage
 
 /** Reps the watch counted so far in the current set of the phone's workout. */

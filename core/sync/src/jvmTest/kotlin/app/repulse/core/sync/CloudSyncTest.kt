@@ -60,3 +60,17 @@ class CloudSyncTest {
         assertEquals(listOf("0011223344556677"), list.map { it.device })
     }
 }
+
+class FollowRouteProtocolTest {
+    @Test fun followRouteTravelsAndOldPhonesSendNothing() {
+        val json = """[{"id":"r1","name":"Walk route"}]"""
+        val sent = SyncJson.encodeToString(SyncMessage.serializer(), Snapshot(emptyList(), liveOnly = true, followRoute = json))
+        val back = SyncJson.decodeFromString(SyncMessage.serializer(), sent) as Snapshot
+        assertEquals(json, back.followRoute)
+        val none = SyncJson.decodeFromString(SyncMessage.serializer(), SyncJson.encodeToString(SyncMessage.serializer(), Snapshot(emptyList(), followRoute = "")))
+        assertEquals("", (none as Snapshot).followRoute)
+        // A phone on an older version doesn't send the field: the watch keeps what it has.
+        val old = SyncJson.decodeFromString(SyncMessage.serializer(), """{"t":"snapshot","sessions":[],"liveOnly":true}""")
+        assertNull((old as Snapshot).followRoute)
+    }
+}

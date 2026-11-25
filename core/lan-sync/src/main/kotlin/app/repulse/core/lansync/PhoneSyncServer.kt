@@ -57,6 +57,8 @@ class PhoneSyncServer(
     private val onLiveReps: suspend (app.repulse.core.sync.LiveRepsDto) -> Unit = {},
     /** The live workout's timer, rest and set for the watch: (elapsedMs, restEndMs, restSec, set). */
     private val liveTimer: () -> LiveTimer? = { null },
+    /** The saved route to follow, as SavedRoutes JSON ("" = none). */
+    private val followRoute: () -> String = { "" },
 ) {
     data class LiveTimer(val elapsedMs: Long, val restEndMs: Long?, val restSec: Int?, val set: String?)
 
@@ -65,6 +67,7 @@ class PhoneSyncServer(
         return base.copy(
             liveWorkout = liveWorkout(), liveTitle = liveTitle(), livePaused = livePaused(),
             liveElapsedMs = t?.elapsedMs, liveRestEndMs = t?.restEndMs, liveRestSec = t?.restSec, liveSet = t?.set,
+            followRoute = followRoute(),
         )
     }
 
