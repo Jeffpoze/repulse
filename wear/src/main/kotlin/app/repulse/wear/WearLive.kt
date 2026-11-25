@@ -472,7 +472,8 @@ internal fun glyphForTitle(title: String): Glyph = when {
     title.contains("wall", true) -> Glyph.WALL_PUSH_UP
     title.contains("push", true) -> Glyph.PUSH_UP
     title.contains("bowflex", true) || title.contains("pr3000", true) -> Glyph.MACHINE
-    else -> Glyph.WORKOUT
+    // Empty workouts and routines: the barbell athlete, like the Apple Watch app.
+    else -> Glyph.CUSTOM
 }
 
 /**
