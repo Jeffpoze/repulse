@@ -51,7 +51,10 @@ class WearContainer(context: Context) {
     val active: StateFlow<WorkoutSession?> = controller.active.stateIn(scope, SharingStarted.Eagerly, null)
     /** GPS routes of outdoor workouts recorded on the watch; synced to the phone when finished. */
     val routes = app.repulse.core.database.RoomRouteRepository(database)
-    val cardio = CardioTracking(context.applicationContext, active, controller, clock) { id, point -> scope.launch { routes.add(id, listOf(point)) } }
+    val cardio = CardioTracking(context.applicationContext, active, controller, clock) { id, point ->
+        scope.launch { routes.add(id, listOf(point)) }
+        routeFollow.onFix(id, point)
+    }
     val exercises: StateFlow<List<Exercise>> = catalog.observeExercises().stateIn(scope, SharingStarted.Eagerly, emptyList())
     val routines: StateFlow<List<Routine>> = catalog.observeRoutines().stateIn(scope, SharingStarted.Eagerly, emptyList())
     val inventory: StateFlow<RodInventory> = equipment.observeInventory().stateIn(scope, SharingStarted.Eagerly, RodInventory(emptyList()))
@@ -96,8 +99,12 @@ class WearContainer(context: Context) {
         }
     }
 
+    /** The saved route picked on the phone, followed with this watch's GPS. */
+    internal val routeFollow by lazy { WearRouteFollow(appContext, scope, sync.followRoute) }
+
     init {
         scope.launch { Seeder.ensureSeeded(database) }
+        routeFollow
         // Body weight from the phone (NutriJournal's or set there by hand). A weight set on the watch still wins.
         scope.launch { syncStore.observeBodyWeight().collect { cardio.setJournalWeight(it) } }
     }

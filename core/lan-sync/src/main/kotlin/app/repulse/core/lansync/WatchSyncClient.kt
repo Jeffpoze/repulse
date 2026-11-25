@@ -62,6 +62,10 @@ class WatchSyncClient(
     /** Emits routine IDs started from the phone, so the UI can open the workout. */
     val remoteStarts: SharedFlow<String> = _remoteStarts
 
+    private val _followRoute = MutableStateFlow<String?>(null)
+    /** The saved route the phone wants followed, as SavedRoutes JSON ("" = none, null = not heard yet). */
+    val followRoute: StateFlow<String?> = _followRoute
+
     private val _phoneWorkout = MutableStateFlow<String?>(null)
     val phoneWorkout: StateFlow<String?> = _phoneWorkout
 
@@ -229,6 +233,7 @@ class WatchSyncClient(
                 when (val msg = runInterruptible { channel.receive() }) {
                     is Snapshot -> {
                         _phoneWorkout.value = msg.liveWorkout
+                        msg.followRoute?.let { if (it.length <= 200_000) _followRoute.value = it }
                         _phoneLive.value = msg.liveWorkout?.let {
                             PhoneLive(it, msg.liveTitle ?: "Phone workout", msg.livePaused, msg.liveElapsedMs, restEndMs = msg.liveRestEndMs, restSec = msg.liveRestSec, set = msg.liveSet)
                         }
