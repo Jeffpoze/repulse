@@ -249,8 +249,8 @@ internal object WorkoutColors {
 @androidx.compose.runtime.Composable
 internal fun WorkoutBadge(glyph: Glyph, moving: Boolean, size: androidx.compose.ui.unit.Dp = 34.dp) {
     val periodMs = when (glyph) {
-        Glyph.WALK -> 1100; Glyph.RUN, Glyph.WORKOUT -> 600; Glyph.CYCLE -> 800
-        Glyph.PUSH_UP, Glyph.WALL_PUSH_UP -> 1600; Glyph.MACHINE -> 1800; else -> 1400
+        Glyph.WALK -> 1050; Glyph.RUN, Glyph.WORKOUT -> 680; Glyph.CYCLE -> 850
+        Glyph.PUSH_UP, Glyph.WALL_PUSH_UP -> 1550; Glyph.MACHINE -> 1750; else -> 1400
     }
     var phase by androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     androidx.compose.runtime.LaunchedEffect(moving, periodMs) {

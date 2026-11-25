@@ -11,8 +11,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -22,56 +20,26 @@ internal enum class Glyph { WALK, RUN, CYCLE, PUSH_UP, WALL_PUSH_UP, MACHINE, CU
 @Composable
 internal fun GlyphIcon(glyph: Glyph, color: Color, size: Dp = 24.dp, modifier: Modifier = Modifier, phase: Float = 0f) {
     Canvas(modifier.size(size)) {
-        if (phase != 0f) drawMoving(glyph, color, phase) else draw(glyph, color)
+        when {
+            glyph == Glyph.WALK || glyph == Glyph.RUN || glyph == Glyph.WORKOUT || glyph == Glyph.CYCLE || glyph == Glyph.CUSTOM -> drawFigure(glyph, color, phase)
+            phase != 0f -> drawMoving(glyph, color, phase)
+            else -> draw(glyph, color)
+        }
     }
 }
 
 /**
- * The workout figures in motion (same as the Apple Watch): [phase] goes 0…1 through one cycle.
- * The walker and runner face left so the motion streak trails behind them on the right.
+ * Push-ups, wall push-ups and the Power Rod in motion: [phase] goes 0…1 through one cycle.
  */
 private fun DrawScope.drawMoving(glyph: Glyph, color: Color, phase: Float) {
     val u = size.minDimension / 24f
     val stroke = Stroke(width = 2.4f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
-    val bold = Stroke(width = 3f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
     fun seg(x1: Float, y1: Float, x2: Float, y2: Float, st: Stroke = stroke) {
         drawLine(color, Offset(x1 * u, y1 * u), Offset(x2 * u, y2 * u), st.width, StrokeCap.Round)
     }
     fun head(x: Float, y: Float, r: Float = 2.2f) = drawCircle(color, r * u, Offset(x * u, y * u))
-    fun streak(hipY: Float, offset: Float = 0f) {
-        val p = (phase * 2 + offset) % 1f
-        val x = 8.5f - 5f * p
-        val len = 3.5f * (1 - p)
-        drawLine(color.copy(alpha = color.alpha * (1 - p)), Offset((x - len) * u, hipY * u), Offset(x * u, hipY * u), 1.8f * u, StrokeCap.Round)
-    }
-    val swing = kotlin.math.sin(phase * 2 * Math.PI).toFloat()
     val dip = ((1 - kotlin.math.cos(phase * 2 * Math.PI)) / 2).toFloat()
     when (glyph) {
-        Glyph.WALK, Glyph.RUN, Glyph.WORKOUT -> scale(-1f, 1f) {
-            if (glyph == Glyph.WALK) {
-                val bob = 0.6f * kotlin.math.abs(swing)
-                head(13.5f, 4.3f - bob, 2.4f)
-                seg(13f, 8.5f - bob, 12f, 13.8f - bob, bold)
-                seg(12.8f, 10f - bob, 12.8f + 3.2f * swing, 13f - bob, bold); seg(12.8f, 10f - bob, 12.8f - 3.2f * swing, 13f - bob, bold)
-                seg(12f, 13.8f - bob, 12f + 3.6f * swing, 20f, bold); seg(12f, 13.8f - bob, 12f - 3.6f * swing, 20f, bold)
-                streak(13f - bob)
-            } else {
-                val bob = 0.8f * kotlin.math.abs(swing)
-                head(15f, 4.5f - bob)
-                seg(13.5f, 8.5f - bob, 10.5f, 13.5f - bob)
-                seg(13f, 10f - bob, 13f + 4f * swing, 11.5f - bob); seg(13f, 10f - bob, 13f - 4f * swing, 9.5f - bob)
-                val ka = 10.5f + 4.5f * swing; val kb = 10.5f - 4.5f * swing
-                seg(10.5f, 13.5f - bob, ka, 16.5f); seg(ka, 16.5f, ka - 2f, 20.5f)
-                seg(10.5f, 13.5f - bob, kb, 16.5f); seg(kb, 16.5f, kb - 2f, 20.5f)
-                streak(12.5f - bob); streak(9.5f - bob, 0.5f)
-            }
-        }
-        Glyph.CYCLE -> {
-            draw(Glyph.CYCLE, color)
-            val a = phase * 2 * Math.PI
-            val dx = (kotlin.math.cos(a) * 2.6).toFloat(); val dy = (kotlin.math.sin(a) * 2.6).toFloat()
-            seg(12f - dx, 16.4f - dy, 12f + dx, 16.4f + dy)
-        }
         Glyph.PUSH_UP -> {
             val d = 3f * dip
             head(19.4f, 9.6f + d, 2f)
@@ -88,7 +56,154 @@ private fun DrawScope.drawMoving(glyph: Glyph, color: Color, phase: Float) {
             drawPath(rod, color, style = stroke)
             seg(9f, 15f, 17f, 15f); seg(13f, 15f, 13f, 21f); seg(2f, 21f, 22f, 21f)
         }
-        Glyph.CUSTOM -> translate(0f, -3f * dip * u) { draw(Glyph.CUSTOM, color) }
+        else -> draw(glyph, color)
+    }
+}
+
+/**
+ * The walker, runner, cyclist and barbell athlete, the same drawing as the Apple Watch app
+ * (WatchDesign.swift): jointed arms and legs, speed dashes behind, pedalling with spinning
+ * wheels, a press overhead. [phase] 0…1 through one cycle; 0 is the still pose.
+ */
+private fun DrawScope.drawFigure(glyph: Glyph, color: Color, phase: Float) {
+    val u = size.minDimension / 24f
+    val stroke = 2.3f * u
+    val limb = 2.25f * u
+    val arm = 1.95f * u
+    val torso = 3.7f * u
+    fun seg(a: Offset, b: Offset, width: Float = stroke, tint: Color = color) =
+        drawLine(tint, Offset(a.x * u, a.y * u), Offset(b.x * u, b.y * u), width, StrokeCap.Round)
+    fun head(x: Float, y: Float, r: Float = 2.15f) = drawCircle(color, r * u, Offset(x * u, y * u))
+    fun dim(a: Float) = color.copy(alpha = color.alpha * a)
+    /** A point along a bone: 0° points straight down (+y), +° swings right (+x). */
+    fun bone(from: Offset, length: Float, deg: Float): Offset {
+        val r = Math.toRadians(deg.toDouble())
+        return Offset(from.x + length * kotlin.math.sin(r).toFloat(), from.y + length * kotlin.math.cos(r).toFloat())
+    }
+    /** Two-bone IK: the knee between hip and pedal, bent forward and up. */
+    fun solveKnee(hip: Offset, pedal: Offset, thigh: Float, shin: Float): Offset {
+        val dx = pedal.x - hip.x; val dy = pedal.y - hip.y
+        val dist = kotlin.math.hypot(dx, dy).coerceIn(kotlin.math.abs(thigh - shin) + 0.05f, thigh + shin - 0.05f)
+        val cosA = ((thigh * thigh + dist * dist - shin * shin) / (2 * thigh * dist)).coerceIn(-1f, 1f)
+        val angle = kotlin.math.atan2(dy, dx) - kotlin.math.acos(cosA)
+        return Offset(hip.x + thigh * kotlin.math.cos(angle), hip.y + thigh * kotlin.math.sin(angle))
+    }
+    /** Workout's speed dash behind the figure: slides back and shrinks to a dot. */
+    fun motionDash(y: Float, startX: Float = 7.6f, travel: Float = 3.8f, maxLen: Float = 3f, offset: Float = 0f) {
+        val p = (phase * 2 + offset) % 1f
+        val rightX = startX - travel * p
+        val len = kotlin.math.max(0.35f, maxLen * (1 - p * 0.88f))
+        seg(Offset(rightX - len, y), Offset(rightX, y), 1.75f * u, dim(kotlin.math.max(0.15f, 1 - p * 0.85f)))
+    }
+    val twoPi = (2 * Math.PI).toFloat()
+    when (glyph) {
+        Glyph.WALK -> {
+            val pose = if (phase == 0f) 0.23f else phase
+            val theta = pose * twoPi
+            val bob = 0.55f * kotlin.math.abs(kotlin.math.sin(theta))
+            val shoulder = Offset(12.6f, 8.3f - bob); val hip = Offset(11.9f, 13.2f - bob)
+            fun leg(angle: Float, tint: Color) {
+                val s = kotlin.math.sin(angle); val c = kotlin.math.cos(angle)
+                val thighDeg = 27 * s
+                val kneeBend = 26 * kotlin.math.max(0f, c) + 10 * kotlin.math.max(0f, -s)
+                val knee = bone(hip, 4.1f, thighDeg); val ankle = bone(knee, 4.1f, thighDeg - kneeBend)
+                seg(hip, knee, limb, tint); seg(knee, ankle, limb, tint)
+            }
+            fun armOf(angle: Float, tint: Color) {
+                val s = kotlin.math.sin(angle)
+                val upperDeg = 28 * s; val elbowBend = 18 + 20 * kotlin.math.max(0f, s)
+                val elbow = bone(shoulder, 2.75f, upperDeg); val hand = bone(elbow, 2.55f, upperDeg + elbowBend)
+                seg(shoulder, elbow, arm, tint); seg(elbow, hand, arm, tint)
+            }
+            if (phase != 0f) motionDash(14.3f - bob * 0.4f)
+            armOf(theta, dim(0.68f)); leg(theta + Math.PI.toFloat(), dim(0.68f))
+            head(13.2f, 4.4f - bob, 2.15f); seg(shoulder, hip, torso)
+            leg(theta, color); armOf(theta + Math.PI.toFloat(), color)
+        }
+        Glyph.RUN, Glyph.WORKOUT -> {
+            val pose = if (phase == 0f) 0.24f else phase
+            val theta = pose * twoPi
+            val bob = 1.1f * Math.pow(kotlin.math.abs(kotlin.math.sin(theta)).toDouble(), 1.4).toFloat()
+            val shoulder = Offset(13.5f, 8.2f - bob); val hip = Offset(11.1f, 13f - bob)
+            fun leg(angle: Float, tint: Color) {
+                val s = kotlin.math.sin(angle); val c = kotlin.math.cos(angle)
+                val thighDeg = 46 * s + 8
+                val kneeBend = 12 + 56 * kotlin.math.max(0f, c) + 28 * kotlin.math.max(0f, -s)
+                val knee = bone(hip, 4.2f, thighDeg); val ankle = bone(knee, 4f, thighDeg - kneeBend)
+                seg(hip, knee, limb, tint); seg(knee, ankle, limb, tint)
+            }
+            fun armOf(angle: Float, tint: Color) {
+                val s = kotlin.math.sin(angle)
+                val upperDeg = 44 * s - 6; val elbowBend = 74 + 20 * kotlin.math.max(0f, s)
+                val elbow = bone(shoulder, 2.8f, upperDeg); val hand = bone(elbow, 2.6f, upperDeg + elbowBend)
+                seg(shoulder, elbow, arm, tint); seg(elbow, hand, arm, tint)
+            }
+            if (phase != 0f) {
+                motionDash(13.8f - bob * 0.4f, 7.4f, 4.2f, 3.4f, 0f)
+                motionDash(9.4f - bob * 0.4f, 8.4f, 4f, 2.8f, 0.5f)
+            }
+            armOf(theta, dim(0.65f)); leg(theta + Math.PI.toFloat(), dim(0.65f))
+            head(14.5f, 4.4f - bob, 2.1f); seg(shoulder, hip, torso)
+            leg(theta, color); armOf(theta + Math.PI.toFloat(), color)
+        }
+        Glyph.CYCLE -> {
+            val pose = if (phase == 0f) 0.12f else phase
+            val crankAngle = pose * twoPi; val wheelAngle = pose * 2 * twoPi
+            val rearHub = Offset(6.2f, 16.9f); val frontHub = Offset(17.8f, 16.9f); val crank = Offset(11.4f, 16.9f)
+            val wheelR = 3.55f; val bike = 1.75f * u; val spoke = 1.05f * u
+            fun wheel(c: Offset) {
+                drawCircle(color, wheelR * u, Offset(c.x * u, c.y * u), style = Stroke(bike))
+                val r = wheelR - 0.55f
+                for (i in 0 until 2) {
+                    val a = wheelAngle + i * (Math.PI / 2).toFloat()
+                    val dx = kotlin.math.cos(a) * r; val dy = kotlin.math.sin(a) * r
+                    seg(Offset(c.x - dx, c.y - dy), Offset(c.x + dx, c.y + dy), spoke, dim(0.45f))
+                }
+            }
+            if (phase != 0f) motionDash(12.8f, 5f, 2.8f, 2.5f, 0f)
+            wheel(rearHub); wheel(frontHub)
+            val stem = Offset(15.6f, 11f); val bar = Offset(17.4f, 10.7f); val hip = Offset(9.6f, 11.1f); val shoulder = Offset(13.7f, 8.1f)
+            seg(rearHub, crank, bike, dim(0.65f)); seg(frontHub, stem, bike, dim(0.8f)); seg(stem, bar, bike, dim(0.9f))
+            val crankR = 2.25f
+            val pFront = Offset(crank.x + kotlin.math.cos(crankAngle) * crankR, crank.y + kotlin.math.sin(crankAngle) * crankR)
+            val pBack = Offset(crank.x - kotlin.math.cos(crankAngle) * crankR, crank.y - kotlin.math.sin(crankAngle) * crankR)
+            val backKnee = solveKnee(hip, pBack, 4.35f, 4.35f)
+            seg(hip, backKnee, arm, dim(0.55f)); seg(backKnee, pBack, arm, dim(0.55f))
+            head(15.2f, 5.1f, 2f)
+            seg(hip, shoulder, 3.3f * u)
+            val elbow = Offset(15f, 10.1f)
+            seg(shoulder, elbow, arm); seg(elbow, bar, arm)
+            val frontKnee = solveKnee(hip, pFront, 4.35f, 4.35f)
+            seg(hip, frontKnee, limb); seg(frontKnee, pFront, limb)
+            seg(crank, pFront, spoke, dim(0.75f))
+        }
+        Glyph.CUSTOM -> {
+            val pose = if (phase == 0f) 0.38f else phase
+            val lift = (1 - kotlin.math.cos(pose * twoPi)) / 2
+            val kneeDip = 0.85f * (1 - lift)
+            val headY = 6.8f + kneeDip * 0.55f; val shoulderY = 10.1f + kneeDip * 0.65f; val hipY = 14.4f + kneeDip * 0.85f
+            val handY = 9.4f + kneeDip * 0.5f - 5.9f * lift
+            val handDX = 4.6f - 0.5f * lift; val elbowX = 5.4f - 1.5f * lift; val elbowY = 12.1f + kneeDip * 0.5f - 5.5f * lift
+            val lHip = Offset(10.9f, hipY); val rHip = Offset(13.1f, hipY)
+            val lKnee = Offset(9.7f - 0.3f * kneeDip, 17.5f + kneeDip * 0.35f); val rKnee = Offset(14.3f + 0.3f * kneeDip, 17.5f + kneeDip * 0.35f)
+            seg(lHip, lKnee, limb); seg(lKnee, Offset(9.4f, 20.6f), limb)
+            seg(rHip, rKnee, limb); seg(rKnee, Offset(14.6f, 20.6f), limb)
+            head(12f, headY, 1.95f)
+            seg(Offset(12f, shoulderY), Offset(12f, hipY), torso)
+            val lShoulder = Offset(9.9f, shoulderY + 0.3f); val rShoulder = Offset(14.1f, shoulderY + 0.3f)
+            val lElbow = Offset(12f - elbowX, elbowY); val rElbow = Offset(12f + elbowX, elbowY)
+            val lHand = Offset(12f - handDX, handY); val rHand = Offset(12f + handDX, handY)
+            seg(lShoulder, lElbow, arm); seg(lElbow, lHand, arm)
+            seg(rShoulder, rElbow, arm); seg(rElbow, rHand, arm)
+            seg(Offset(4.2f, handY), Offset(19.8f, handY), 1.65f * u)
+            seg(Offset(5.5f, handY - 2.1f), Offset(5.5f, handY + 2.1f), 2.1f * u)
+            seg(Offset(18.5f, handY - 2.1f), Offset(18.5f, handY + 2.1f), 2.1f * u)
+            if (phase != 0f && lift > 0.78f) {
+                val a = (lift - 0.78f) / 0.22f * 0.85f
+                seg(Offset(5.5f, handY - 3.6f), Offset(5.5f, handY - 4.4f), 1.3f * u, dim(a))
+                seg(Offset(18.5f, handY - 3.6f), Offset(18.5f, handY - 4.4f), 1.3f * u, dim(a))
+            }
+        }
         else -> draw(glyph, color)
     }
 }
