@@ -379,7 +379,7 @@ private struct MainLoggerPage: View {
     private var heartRow: some View {
         let bpm = store.health.bpm
         return HStack(spacing: 4) {
-            Text(bpm.map(String.init) ?? "--").font(.watchNumber(26)).foregroundStyle(WatchPalette.text)
+            Text(bpm.map(String.init) ?? "--").font(.watchNumber(28)).foregroundStyle(WatchPalette.text)
             BeatingHeart(bpm: bpm, size: 16)
             if let bpm {
                 let zone = HeartRateZone.forBpm(bpm)
@@ -499,7 +499,11 @@ private struct MainLoggerPage: View {
                 Text("Tap the exercise to choose").font(.system(size: 12)).foregroundStyle(WatchPalette.muted)
             }
 
-            heartRow
+            HStack(spacing: 10) {
+                MetricRow(value: store.health.kcal.map { "\(Int($0.rounded()))" } ?? "0", label: "ACTIVE\nCAL", size: 24)
+                    .fixedSize()
+                heartRow
+            }
 
             if let flash = store.flashMessage {
                 Text(flash).font(.system(size: 11, weight: .bold)).foregroundStyle(WatchPalette.lime).lineLimit(1)
@@ -518,20 +522,16 @@ private struct MainLoggerPage: View {
         VStack(alignment: .leading, spacing: 1) {
             WorkoutBadge(glyph: glyph, color: WatchPalette.lime, animated: !state.paused)
             timer
-            MetricRow(value: String(format: "%.2f", meters / 1000), label: "KM", size: 28)
+            // Workout's order: active calories, heart rate, pace (or speed), distance.
+            MetricRow(value: store.health.kcal.map { "\(Int($0.rounded()))" } ?? "0", label: "ACTIVE\nCAL", size: 28)
+            heartRow
             if state.cardKind == "cycle" {
-                MetricRow(value: meters > 0 ? String(format: "%.1f", meters * 3.6 / Double(elapsedSec)) : "--", label: "KM/H\nAVERAGE", size: 24)
+                MetricRow(value: meters > 0 ? String(format: "%.1f", meters * 3.6 / Double(elapsedSec)) : "--", label: "AVERAGE\nKM/H", size: 28)
             } else {
                 let paceSec = meters > 20 ? Int(Double(elapsedSec) * 1000.0 / meters) : 0
-                MetricRow(value: paceSec > 0 ? String(format: "%d'%02d\"", paceSec / 60, paceSec % 60) : "--'--\"", label: "AVERAGE\nPACE", size: 24)
+                MetricRow(value: paceSec > 0 ? String(format: "%d'%02d\"", paceSec / 60, paceSec % 60) : "--'--\"", label: "AVERAGE\nPACE", size: 28)
             }
-            heartRow
-            if let kcal = store.health.kcal {
-                MetricRow(value: "\(Int(kcal.rounded()))", label: "ACTIVE\nCAL", color: WatchPalette.pink, size: 22)
-            }
-            if let total = store.health.totalKcal {
-                MetricRow(value: "\(Int(total.rounded()))", label: "TOTAL\nCAL", color: WatchPalette.pink, size: 22)
-            }
+            MetricRow(value: meters >= 1000 ? String(format: "%.2fKM", meters / 1000) : "\(Int(meters))M", size: 28)
             HStack(spacing: 10) {
                 if state.cardKind == "walk" && store.motion.steps > 0 {
                     Text("\(store.motion.steps) STEPS").font(.system(size: 10, weight: .bold)).foregroundStyle(WatchPalette.muted)

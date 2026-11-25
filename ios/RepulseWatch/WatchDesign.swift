@@ -207,13 +207,20 @@ struct WatchGlyphIcon: View {
                 ctx.stroke(path, with: .color(color.opacity(Double(1 - p))), style: StrokeStyle(lineWidth: 1.8 * u, lineCap: .round))
             }
             // swing: -1…1 back and forth; dip: 0 (up) … 1 (down) … 0.
-            let swing = CGFloat(sin(phase * 2 * .pi))
-            let dip = CGFloat((1 - cos(phase * 2 * .pi)) / 2)
+            // Standing still, the walker and runner show a mid-stride pose (legs together reads as an "i").
+            let pose = phase == 0 && (glyph == .walk || glyph == .run) ? 0.25 : phase
+            let swing = CGFloat(sin(pose * 2 * .pi))
+            let dip = CGFloat((1 - cos(pose * 2 * .pi)) / 2)
+            // The walker and runner face left so the motion streak trails behind them on the right.
+            if glyph == .walk || glyph == .run {
+                ctx.translateBy(x: s.width, y: 0)
+                ctx.scaleBy(x: -1, y: 1)
+            }
             switch glyph {
             case .walk:
                 // Like Workout's walker: legs scissor from together to a full stride (twice per
                 // cycle), arms swing opposite, a slight bob, and a motion streak behind the hips.
-                let step = CGFloat(abs(sin(phase * 2 * .pi)))
+                let step = CGFloat(abs(sin(pose * 2 * .pi)))
                 let bob = 0.6 * step
                 let bold = StrokeStyle(lineWidth: 3 * u, lineCap: .round, lineJoin: .round)
                 func thick(_ x1: CGFloat, _ y1: CGFloat, _ x2: CGFloat, _ y2: CGFloat) {
