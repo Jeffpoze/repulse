@@ -2,5 +2,5 @@
 <resources>
     <color name="repulse_background">#FF000000</color>
     <color name="repulse_lime">#FFB8F43A</color>
-    <color name="repulse_icon_background">#FF0A1F14</color>
+    <color name="repulse_icon_background">#FF000000</color>
 </resources>
