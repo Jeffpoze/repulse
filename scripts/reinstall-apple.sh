@@ -22,6 +22,13 @@ WATCH_STAMP="$DD/.installed-watch-expiry"
 MIN_LEFT=$((2 * 86400))
 
 log() { echo "$(date '+%Y-%m-%d %H:%M') $*"; }
+# A Mac notification, so a failed refresh doesn't go unnoticed until the app stops opening.
+notify() { osascript -e "display notification \"$1\" with title \"REPULSE refresh\"" >/dev/null 2>&1 || true; }
+# Xcode needs your Apple ID (Xcode > Settings > Accounts) to make new signing profiles. With no account,
+# the list prints as just its empty brackets (4 lines).
+has_xcode_account() {
+  (( $(defaults read com.apple.dt.Xcode DVTDeveloperAccountManagerAppleIDLists 2>/dev/null | grep -c .) > 4 ))
+}
 profile_expiry() { security cms -D -i "$1" 2>/dev/null | plutil -extract ExpirationDate raw - 2>/dev/null || true; }
 seconds_left() {
   [[ -n "${1:-}" ]] || { echo 0; return; }
@@ -117,7 +124,16 @@ if (( need_watch )) && is_reachable "$WATCH_UDID"; then watch_ok=1; fi
 
 if (( !iphone_ok && !watch_ok )); then
   log "Neither iPhone nor Apple Watch Ultra 2 is reachable (same Wi-Fi or cable needed). Will try again next run."
+  if (( $(seconds_left "$(cat "$IPHONE_STAMP" 2>/dev/null)") < 86400 || $(seconds_left "$(cat "$WATCH_STAMP" 2>/dev/null)") < 86400 )); then
+    notify "REPULSE expires within a day and your iPhone and Apple Watch aren't reachable. Unlock them near the Mac."
+  fi
   exit 75
+fi
+
+if ! has_xcode_account; then
+  log "Xcode isn't signed in to your Apple ID, so REPULSE can't be re-signed. Open Xcode > Settings > Accounts and sign in."
+  notify "Can't re-sign the iPhone and Apple Watch apps: sign in to Xcode > Settings > Accounts."
+  exit 78
 fi
 
 team=$(security find-certificate -c "Apple Development" -p | openssl x509 -noout -subject | sed -n 's/.*OU *= *\([A-Z0-9]*\).*/\1/p')
@@ -144,22 +160,37 @@ install_watch() {
 
 # A locked or sleeping watch must not stop the iPhone install; it's retried next run.
 if (( watch_ok )); then
-  install_watch || log "Apple Watch Ultra 2 install failed (it may be locked); will retry next run."
+  install_watch || { log "Apple Watch Ultra 2 install failed (it may be locked); will retry next run."; watch_failed=1; }
 elif (( need_watch )); then
   log "Apple Watch Ultra 2 not reachable yet; will retry next run."
 fi
 
-if (( iphone_ok )); then
-  build_iphone
+install_iphone() {
+  build_iphone || return 1
   i_exp=$(iphone_profiles)
   if (( $(seconds_left "$i_exp") < MIN_LEFT )); then
     clear_expiring_profiles
-    build_iphone
+    build_iphone || return 1
     i_exp=$(iphone_profiles)
   fi
-  xcrun devicectl device install app --device "$IPHONE_UDID" "$IOS_APP" > /dev/null
+  xcrun devicectl device install app --device "$IPHONE_UDID" "$IOS_APP" > /dev/null || return 1
   echo "$i_exp" > "$IPHONE_STAMP"
   log "Installed REPULSE on iPhone 17 Pro Max. Good until $i_exp."
+}
+
+iphone_failed=0
+if (( iphone_ok )); then
+  install_iphone || { log "iPhone 17 Pro Max install failed (it may be locked); will retry next run."; iphone_failed=1; }
 elif (( need_iphone )); then
   log "iPhone 17 Pro Max not reachable yet; will retry next run."
 fi
+
+# Warn once a signature has under a day left and this run couldn't renew it.
+DAY=86400
+if (( need_iphone && (iphone_failed || !iphone_ok) )) && (( $(seconds_left "$(cat "$IPHONE_STAMP" 2>/dev/null)") < DAY )); then
+  notify "REPULSE on iPhone expires within a day. Unlock it and keep it near the Mac, or run scripts/reinstall-apple.sh."
+fi
+if (( need_watch && (${watch_failed:-0} || !watch_ok) )) && (( $(seconds_left "$(cat "$WATCH_STAMP" 2>/dev/null)") < DAY )); then
+  notify "REPULSE on Apple Watch expires within a day. Unlock it and keep it on Wi-Fi, or run scripts/reinstall-apple.sh."
+fi
+(( iphone_failed || ${watch_failed:-0} )) && exit 1 || exit 0
