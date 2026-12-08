@@ -155,6 +155,15 @@ object Seeder {
             db.catalogDao().setMissingRest(Seed.Ids.PR3000_ROUTINE.value, Seed.PR3000_REST_SEC)
         }
         db.catalogDao().insertExercisesIfAbsent(Seed.exercises.map { it.toEntity() })
+        if (version in 1..4) {
+            // Existing installs: the default Bowflex routine became the back-friendly six-exercise
+            // plan, and its three new exercises got new names and coaching notes.
+            val renamed = setOf(Seed.Ids.ABDOMINAL_CRUNCH, Seed.Ids.INCLINE_PRESS, Seed.Ids.HIGH_REAR_DELT_ROW)
+            Seed.exercises.filter { it.id in renamed }.forEach { db.catalogDao().upsertExercise(it.toEntity()) }
+            db.catalogDao().replaceRoutine(
+                Seed.pr3000Routine.toEntity(System.currentTimeMillis()), Seed.pr3000Routine.entryEntities(),
+            )
+        }
         db.equipmentDao().insertRodsIfAbsent(Seed.stockRods.map { it.toEntity() })
         db.equipmentDao().insertPresetsIfAbsent(Seed.presets.map { it.toEntity() })
         for (routine in listOf(Seed.pr3000Routine, Seed.pr3000EightyRoutine)) {

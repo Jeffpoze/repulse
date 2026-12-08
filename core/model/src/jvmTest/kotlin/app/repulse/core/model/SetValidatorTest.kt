@@ -42,9 +42,14 @@ class SetValidatorTest {
 
     @Test fun seedRoutineOrder() {
         assertEquals(
-            listOf("Chest press", "Seated row", "Lat pulldown", "Leg extension", "Wall push-ups"),
+            listOf(
+                "Seated abdominal crunch", "Chest press", "Lat pulldown",
+                "Crossover high rear delt row", "Incline chest press", "Leg extension",
+            ),
             Seed.pr3000Routine.entries.map { e -> Seed.exercises.first { it.id == e.exerciseId }.name },
         )
-        assertTrue(Seed.pr3000Routine.entries.all { it.targetReps == null && it.targetSets == null && it.restSec == Seed.PR3000_REST_SEC })
+        assertEquals(listOf(2, 3, 3, 2, 2, 3), Seed.pr3000Routine.entries.map { it.targetSets })
+        assertEquals(15, Seed.pr3000Routine.entries.sumOf { it.targetSets ?: 0 })
+        assertTrue(Seed.pr3000Routine.entries.all { it.restSec == Seed.PR3000_ROUTINE_REST_SEC })
     }
 }

@@ -63,7 +63,7 @@ struct WatchWorkoutChoice: Identifiable {
     var id: String { kind }
 
     static let all: [WatchWorkoutChoice] = [
-        .init(glyph: .machine, title: "Bowflex PR3000", subtitle: "Full Body · 30s rest", kind: "Bowflex", glow: WatchPalette.lime),
+        .init(glyph: .machine, title: "Bowflex PR3000", subtitle: "6 exercises · 60s rest", kind: "Bowflex", glow: WatchPalette.lime),
         .init(glyph: .pushUp, title: "Push-ups", subtitle: "3 × 10 · 30s rest", kind: "Push-ups", glow: WatchPalette.lime),
         .init(glyph: .wallPushUp, title: "Wall push-ups", subtitle: "3 × 10 · 30s rest", kind: "Wall push-ups", glow: WatchPalette.lime),
         .init(glyph: .walk, title: "Outdoor walk", subtitle: "GPS · pace · steps", kind: "Outdoor walk", glow: WatchPalette.lime),
