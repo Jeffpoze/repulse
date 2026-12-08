@@ -138,7 +138,7 @@ class WorkoutEngineTest {
         s = ok(s, WorkoutCommand.SetSkipped(0, true)).session
         assertEquals(1, s.currentIndex)
         s = ok(s, WorkoutCommand.MoveExercise(1, 4)).session
-        assertEquals(Seed.Ids.SEATED_ROW, s.currentExerciseId)
+        assertEquals(Seed.Ids.CHEST_PRESS, s.currentExerciseId)
         assertEquals(4, s.currentIndex)
         assertEquals(WorkoutError.OutOfRange("exercise"), rejected(s, WorkoutCommand.SelectExercise(9)))
     }
@@ -146,8 +146,8 @@ class WorkoutEngineTest {
     @Test fun addingSetForNewExerciseAppendsIt() {
         var s = start()
         s = ok(s, WorkoutCommand.AddSet(SetId("a"), app.repulse.core.model.ExerciseId("ex.fw.deadlift"), Measurement(reps = 5, weight = Weight(225.0, WeightUnit.LB)))).session
-        assertEquals(6, s.exercises.size)
-        assertEquals(5, s.currentIndex)
+        assertEquals(7, s.exercises.size)
+        assertEquals(6, s.currentIndex)
     }
 
     @Test fun volumeKeepsFreeWeightRodsAndBodyweightSeparate() {

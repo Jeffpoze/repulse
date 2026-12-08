@@ -61,8 +61,8 @@ class TargetsTest {
         assertFalse(ok(s, WorkoutCommand.SetTargets(0, 2, 12, 30)).changed)
     }
 
-    @Test fun routineRestDefaultsToThirtySeconds() {
-        assertTrue(Seed.pr3000Routine.entries.all { it.restSec == 30 })
+    @Test fun routineRestDefaults() {
+        assertTrue(Seed.pr3000Routine.entries.all { it.restSec == 60 })
         assertEquals(30, UserSettings().defaultRestSec)
     }
 }

@@ -18,10 +18,16 @@ object Seed {
         val LEG_EXTENSION = ExerciseId("ex.pr3000.leg_extension")
         val PUSH_UP = ExerciseId("ex.bw.push_up")
         val WALL_PUSH_UP = ExerciseId("ex.bw.wall_push_up")
+        val ABDOMINAL_CRUNCH = ExerciseId("ex.pr3000.abdominal_crunch")
+        val INCLINE_PRESS = ExerciseId("ex.pr3000.incline_press")
+        val HIGH_REAR_DELT_ROW = ExerciseId("ex.pr3000.high_rear_delt_row")
         val PR3000_80_ROUTINE = RoutineId("routine.pr3000.eighty_per_side")
         val PR3000_ROUTINE = RoutineId("routine.pr3000.full_body")
         val PRESET_50_30 = PresetId("preset.pr3000.50_30")
     }
+
+    /** Rest between sets on the default back-friendly routine (60–90 s recommended). */
+    const val PR3000_ROUTINE_REST_SEC = 60
 
     const val PR3000_ROUTINE_NAME = "Bowflex PR3000 — Full Body"
 
@@ -57,8 +63,14 @@ object Seed {
             builtIn = true,
         ),
         manualExercise("decline_press", "Decline bench press", Pr3000Station.CHEST, 19, stationVerified = false),
-        manualExercise("incline_press", "Incline bench press", Pr3000Station.CHEST, 20),
-        manualExercise("high_rear_delt_row", "Crossover high rear delt rows", Pr3000Station.UPPER_PULLEYS, 20),
+        manualExercise(
+            "incline_press", "Incline chest press", Pr3000Station.CHEST, 20,
+            note = "New. Replaces wall push-ups and emphasizes your upper chest.",
+        ),
+        manualExercise(
+            "high_rear_delt_row", "Crossover high rear delt row", Pr3000Station.UPPER_PULLEYS, 20,
+            note = "New. Replaces your floor-seated row. Targets your upper back and rear shoulders.",
+        ),
         manualExercise("shoulder_press", "Seated shoulder press", Pr3000Station.CHEST, 21, stationVerified = false),
         manualExercise("shrug", "Shoulder shrug", Pr3000Station.LOW_PULLEYS, 21),
         manualExercise("lateral_raise", "Lateral shoulder raise", Pr3000Station.LOW_PULLEYS, 22),
@@ -71,7 +83,10 @@ object Seed {
         manualExercise("triceps_extension", "Triceps extension", Pr3000Station.CHEST, 26),
         manualExercise("biceps_curl", "Seated biceps curl", Pr3000Station.LOW_PULLEYS, 26),
         manualExercise("triceps_kickback", "Triceps kickback", Pr3000Station.CHEST, 27),
-        manualExercise("abdominal_crunch", "Seated resisted abdominal crunch", Pr3000Station.CHEST, 27),
+        manualExercise(
+            "abdominal_crunch", "Seated abdominal crunch", Pr3000Station.CHEST, 27,
+            note = "New. Direct abdominal training without getting on the floor. Start light and stop if it aggravates your back.",
+        ),
         manualExercise("trunk_rotation", "Trunk rotation", Pr3000Station.CHEST, 28),
         manualExercise("squat", "Squat", Pr3000Station.LOW_PULLEYS, 29),
         manualExercise("hip_extension", "Standing hip extension", Pr3000Station.LOW_PULLEYS, 29),
@@ -87,14 +102,18 @@ object Seed {
         station: Pr3000Station,
         page: Int,
         stationVerified: Boolean = true,
+        note: String? = null,
     ) = Exercise(
         ExerciseId("ex.pr3000.$id"),
         name,
         ExerciseKind.ROD_MACHINE,
         station,
         stationVerified = stationVerified,
-        stationNote = if (stationVerified) "PR3000 owner’s manual, p. $page (2009 edition)."
+        stationNote = listOfNotNull(
+            note,
+            if (stationVerified) "PR3000 owner’s manual, p. $page (2009 edition)."
             else "PR3000 owner’s manual, p. $page (2009 edition). Check the illustrated setup for this exercise.",
+        ).joinToString(" "),
         builtIn = true,
     )
 
@@ -143,11 +162,21 @@ object Seed {
 
     val presets = listOf(RodPreset(Ids.PRESET_50_30, "50 + 30 lb per side", listOf(50, 30), listOf(50, 30)))
 
-    /** Targets stay unset until the owner chooses them. */
+    /**
+     * Default routine: no floor exercises, easy on the back, more chest and abs. 15 sets, three
+     * times a week. Reps are the top of each range (crunch 10–15, the rest 10–12).
+     */
     val pr3000Routine = Routine(
         Ids.PR3000_ROUTINE,
         PR3000_ROUTINE_NAME,
-        listOf(Ids.CHEST_PRESS, Ids.SEATED_ROW, Ids.LAT_PULLDOWN, Ids.LEG_EXTENSION, Ids.WALL_PUSH_UP).map { RoutineEntry(it, restSec = PR3000_REST_SEC) },
+        listOf(
+            RoutineEntry(Ids.ABDOMINAL_CRUNCH, targetSets = 2, targetReps = 15, restSec = PR3000_ROUTINE_REST_SEC),
+            RoutineEntry(Ids.CHEST_PRESS, targetSets = 3, targetReps = 12, restSec = PR3000_ROUTINE_REST_SEC),
+            RoutineEntry(Ids.LAT_PULLDOWN, targetSets = 3, targetReps = 12, restSec = PR3000_ROUTINE_REST_SEC),
+            RoutineEntry(Ids.HIGH_REAR_DELT_ROW, targetSets = 2, targetReps = 12, restSec = PR3000_ROUTINE_REST_SEC),
+            RoutineEntry(Ids.INCLINE_PRESS, targetSets = 2, targetReps = 12, restSec = PR3000_ROUTINE_REST_SEC),
+            RoutineEntry(Ids.LEG_EXTENSION, targetSets = 3, targetReps = 12, restSec = PR3000_ROUTINE_REST_SEC),
+        ),
         builtIn = true,
     )
     val pr3000EightyRoutine = Routine(
