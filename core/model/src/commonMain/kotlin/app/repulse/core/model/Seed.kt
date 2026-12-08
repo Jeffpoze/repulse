@@ -5,7 +5,7 @@ package app.repulse.core.model
  * can edit or archive anything afterwards.
  */
 object Seed {
-    const val VERSION = 4
+    const val VERSION = 5
 
     /** Rest between sets on the Bowflex routine (also the app default). */
     const val PR3000_REST_SEC = 30
