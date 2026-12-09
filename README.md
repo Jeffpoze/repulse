@@ -15,6 +15,7 @@ An offline-capable workout logger for Android phones and Wear OS watches, built 
 - **Watch:** starts the PR3000 routine or an empty workout with no phone. Logs reps (buttons or rotating the crown/bezel), edits left/right rods with presets, mirror and last-used, runs rest with haptics, and finishes. With permission, it also records heart rate during workouts.
 - **Watch sync:** pair the phone and watch on the same home Wi-Fi to bring completed watch workouts to the phone and send routines, exercises and rods to the watch.
 - **NutriJournal sync:** send finished REPULSE workouts as read-only entries, including estimated active calories when available. REPULSE can import the latest eligible Apple Health weight via NutriJournal and use it for calorie estimates when there’s no manual override.
+- **Meta Ray-Ban Display glasses:** a web app that shows the current PR3000 exercise, set, reps and rest countdown on the glasses, controlled with the Neural Band. It doesn't sync with the phone yet. See [glasses/README.md](glasses/README.md) to set it up.
 
 ### About the rods
 

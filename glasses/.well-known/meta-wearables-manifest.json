@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "name": "REPULSE",
+  "description": "Bowflex PR3000 exercises, sets, reps and rest timers on Meta Ray-Ban Display.",
+  "appearance": {
+    "theme_color": "#0D3325",
+    "icon_background": {
+      "colors": ["#0D3325", "#55E6B1"],
+      "stops": [0.0, 1.0],
+      "inner_glow_color": "#B8F43A"
+    },
+    "icon": { "src": "../icon.svg", "type": "monochrome" }
+  }
+}
