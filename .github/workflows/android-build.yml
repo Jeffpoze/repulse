@@ -2,12 +2,14 @@ name: Android build
 
 # Pull requests only: merging to main doesn't rebuild, because the release workflow already runs
 # the same checks, lint and builds before publishing. Changes that only touch the Apple apps,
-# scripts or docs skip it. Run it by hand from the Actions tab whenever you like.
+# the glasses web app, scripts or docs skip it. Run it by hand from the Actions tab whenever you like.
 on:
   pull_request:
     paths-ignore:
       - "ios/**"
       - "scripts/**"
+      - "glasses/**"
+      - ".github/workflows/glasses-pages.yml"
       - "**/*.md"
   workflow_dispatch:
 
